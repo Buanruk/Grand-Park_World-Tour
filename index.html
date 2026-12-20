@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Grand Park: World Tour — แกรนด์พาร์ค เวิลด์ทัวร์</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@500;700&family=Silkscreen:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./src/ui/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Top HUD (Responsive + Safe Area) -->
+      <header id="top-hud" class="pixel-panel">
+        <div class="hud-left">
+          <div class="hud-brand" title="Grand Park: World Tour">
+            <span class="brand-icon">🌍</span>
+            <span class="brand-title">Grand Park: World Tour</span>
+          </div>
+
+          <div class="stat-pill stat-money" title="เงินสดคงเหลือ">
+            <span class="stat-icon">🪙</span>
+            <span id="stat-money">฿3,000</span>
+          </div>
+
+          <button id="btn-stars-pill" class="stat-pill stat-stars" title="ระดับดาวสวนสนุก (คลิกดูภารกิจ)">
+            <span id="stat-stars">★1</span>
+          </button>
+
+          <div class="stat-pill stat-guests" title="จำนวนผู้มาเที่ยวในสวน">
+            <span class="stat-icon">😊</span>
+            <span id="stat-guests">0 คน</span>
+            <span id="vip-pill-badge" class="vip-chip hidden">VIP</span>
+          </div>
+
+          <div class="stat-pill stat-clean" title="ความสะอาดของสวนสนุก">
+            <span class="stat-icon">🧹</span>
+            <span id="stat-clean">100%</span>
+          </div>
+
+          <div class="stat-pill stat-happy hide-xs" title="ความพึงพอใจรวมของสวนสนุก">
+            <span class="stat-icon">♥</span>
+            <span id="stat-happy">78%</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <div class="clock-pill" title="วัน สภาพอากาศ และช่วงเวลา">
+            <div class="clock-top">
+              <span id="stat-env-icon">☀️</span>
+              <span id="stat-day">วันที่ 1</span>
+            </div>
+            <div class="upkeep-bar-wrap">
+              <div id="upkeep-bar-fill"></div>
+            </div>
+          </div>
+
+          <div class="speed-group" role="group" aria-label="ความเร็วเกม">
+            <button id="btn-speed-0" class="pixel-btn icon-btn" title="หยุดเวลา (Space/P)">⏸</button>
+            <button id="btn-speed-1" class="pixel-btn icon-btn active" title="ความเร็วปกติ (1x)">▶</button>
+            <button id="btn-speed-2" class="pixel-btn icon-btn" title="ความเร็ว 2 เท่า (2x)">⏩</button>
+          </div>
+
+          <div class="action-group">
+            <button id="btn-admin" class="pixel-btn sm-btn admin-btn panel-toggle-btn hidden" title="แผงจัดการระบบ Admin">
+              👑 <span class="btn-label">Admin</span>
+            </button>
+            <button id="btn-quests" class="pixel-btn sm-btn panel-toggle-btn" title="ภารกิจและเรตติ้ง 1-5 ดาว">
+              🏆 <span class="btn-label">ภารกิจ</span>
+              <span id="quest-badge" class="mini-badge hidden">0</span>
+            </button>
+            <button id="btn-finance" class="pixel-btn sm-btn panel-toggle-btn" title="การเงิน โฆษณา พลุ และขยายที่ดิน">
+              📊 <span class="btn-label">การเงิน/ที่ดิน</span>
+            </button>
+            <button id="btn-staff" class="pixel-btn sm-btn staff-btn panel-toggle-btn" title="จัดการพนักงานและเขตเดิน">
+              👷 <span class="btn-label">พนักงาน</span>
+              <span id="staff-count-badge" class="mini-badge">0</span>
+            </button>
+            <button id="btn-mute" class="pixel-btn icon-btn" title="เปิด/ปิดเสียง 8-bit">🔊</button>
+            <button id="btn-save" class="pixel-btn sm-btn" title="บันทึกลงเบราว์เซอร์">
+              💾<span class="btn-label"> เซฟ</span>
+            </button>
+            <button id="btn-load" class="pixel-btn sm-btn" title="โหลดเซฟล่าสุด">
+              📂<span class="btn-label"> โหลด</span>
+            </button>
+            <button id="btn-account" class="pixel-btn sm-btn" title="สลับบัญชี / ออกจากระบบ">
+              👤 <span id="account-name" class="btn-label">เข้าสู่ระบบ</span>
+            </button>
+            <button id="btn-reset" class="pixel-btn sm-btn danger-btn" title="เริ่มสวนใหม่">🔄</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Patrol Zone Editing Banner -->
+      <div id="patrol-banner" class="pixel-panel hidden">
+        <div class="patrol-banner-text">
+          🗺️ เขตเดิน: <strong id="patrol-staff-name">-</strong>
+        </div>
+        <div class="patrol-banner-actions">
+          <button id="btn-patrol-paint" class="pixel-btn sm-btn active">🖌️ วาด</button>
+          <button id="btn-patrol-erase" class="pixel-btn sm-btn">🧽 ลบ</button>
+          <button id="btn-patrol-clear" class="pixel-btn sm-btn danger-btn">ล้าง</button>
+          <button id="btn-patrol-done" class="pixel-btn sm-btn good-btn">✅ เสร็จ</button>
+        </div>
+      </div>
+
+      <!-- Staff Management Drawer -->
+      <aside id="staff-panel" class="pixel-panel side-drawer hidden">
+        <div class="info-header">
+          <strong>👷 จัดการพนักงานสวนสนุก</strong>
+          <button id="staff-close" class="pixel-btn xs-btn">✕</button>
+        </div>
+        <div class="staff-summary">
+          <span>ขยะ: <strong id="staff-litter-count">0 ชิ้น</strong></span>
+          <span>เครื่องเสีย: <strong id="staff-broken-count">0 เครื่อง</strong></span>
+        </div>
+        <div class="staff-hire-section">
+          <div class="section-label">จ้างพนักงานใหม่</div>
+          <div id="staff-hire-list" class="staff-hire-list"></div>
+        </div>
+        <div class="staff-list-section">
+          <div class="section-label">พนักงานปัจจุบัน (<span id="staff-total-num">0</span>)</div>
+          <div id="staff-roster" class="staff-roster"></div>
+        </div>
+      </aside>
+
+      <!-- Quests & Park Star Rating Drawer -->
+      <aside id="quest-panel" class="pixel-panel side-drawer hidden">
+        <div class="info-header">
+          <strong>🏆 ภารกิจ & ดาวสวนสนุก</strong>
+          <button id="quest-close" class="pixel-btn xs-btn">✕</button>
+        </div>
+        <div id="star-overview" class="star-overview"></div>
+        <div id="quest-list" class="quest-list"></div>
+      </aside>
+
+      <!-- Finance, Marketing, Fireworks & Land Expansion Drawer -->
+      <aside id="finance-panel" class="pixel-panel side-drawer hidden">
+        <div class="info-header">
+          <strong>📊 การเงิน การตลาด & ขยายที่ดิน</strong>
+          <button id="finance-close" class="pixel-btn xs-btn">✕</button>
+        </div>
+        <div class="sub-tabs">
+          <button class="pixel-tab sub-tab active" data-fin-tab="money">💰 การเงิน</button>
+          <button class="pixel-tab sub-tab" data-fin-tab="marketing">📣 โฆษณา/พลุ</button>
+          <button class="pixel-tab sub-tab" data-fin-tab="land">🗺️ ขยายดินแดน</button>
+        </div>
+        <div id="finance-body" class="finance-body"></div>
+      </aside>
+
+      <!-- Admin System Management Drawer -->
+      <aside id="admin-panel" class="pixel-panel side-drawer hidden">
+        <div class="info-header">
+          <strong>👑 แผงจัดการระบบ Admin</strong>
+          <button id="admin-close" class="pixel-btn xs-btn">✕</button>
+        </div>
+        <div id="admin-body" class="admin-body"></div>
+      </aside>
+
+      <!-- Login / Register Modal -->
+      <div id="auth-modal" class="auth-backdrop hidden">
+        <div class="auth-card pixel-panel">
+          <div class="auth-brand">🌍 Grand Park: World Tour</div>
+          <div class="sub-tabs">
+            <button id="auth-tab-login" class="pixel-tab sub-tab active">เข้าสู่ระบบ</button>
+            <button id="auth-tab-register" class="pixel-tab sub-tab">สมัครสมาชิกใหม่</button>
+          </div>
+          <form id="auth-form" class="auth-form">
+            <label class="auth-label">
+              ชื่อผู้ใช้ (Username)
+              <input id="auth-username" class="pixel-input" type="text" placeholder="เช่น player1 หรือ admin" autocomplete="username" required />
+            </label>
+            <label class="auth-label">
+              รหัสผ่าน (Password)
+              <input id="auth-password" class="pixel-input" type="password" placeholder="กรอกรหัสผ่าน" autocomplete="current-password" required />
+            </label>
+            <div id="auth-error" class="auth-error hidden"></div>
+            <button id="auth-submit" type="submit" class="pixel-btn good-btn auth-submit-btn">🎮 เข้าสู่สวนสนุก</button>
+          </form>
+          <div class="auth-hint">
+            👑 บัญชีผู้ดูแลระบบ (เงินไม่จำกัด): <code>admin</code> / รหัส <code>1234</code>
+          </div>
+          <button id="auth-guest-btn" type="button" class="pixel-btn sm-btn auth-guest-btn">
+            เล่นแบบผู้เยี่ยมชมชั่วคราว (Guest)
+          </button>
+        </div>
+      </div>
+
+      <!-- Selected Building Info / Pricing / Repair / Synergy Card -->
+      <aside id="info-card" class="pixel-panel hidden">
+        <div class="info-header">
+          <strong id="info-title">ม้าหมุน</strong>
+          <button id="info-close" class="pixel-btn xs-btn">✕</button>
+        </div>
+        <div id="info-body" class="info-body"></div>
+      </aside>
+
+      <!-- Thumb-Friendly Floating Camera & Rotate Controls -->
+      <div id="thumb-controls" aria-label="ปุ่มควบคุมกล้องและหมุน">
+        <button id="btn-rotate" class="pixel-btn thumb-btn" title="หมุนสิ่งปลูกสร้าง (คีย์ R)">
+          <span class="thumb-icon">↻</span>
+          <span id="rotate-angle-badge" class="rotate-badge">0°</span>
+        </button>
+        <button id="btn-zoom-in" class="pixel-btn thumb-btn" title="ซูมเข้า (+)">＋</button>
+        <button id="btn-zoom-out" class="pixel-btn thumb-btn" title="ซูมออก (-)">－</button>
+        <button id="btn-center" class="pixel-btn thumb-btn" title="จัดกล้องกึ่งกลาง">⌖</button>
+      </div>
+
+      <!-- PC Controls Hint -->
+      <div id="controls-hint" class="pixel-chip">
+        🖱️ คลิกขวา / Space+ลาก แพนกล้อง • ลูกกลิ้งซูม • 1-9 เลือกของ • R หมุน • ESC ยกเลิก
+      </div>
+
+      <!-- Toast Notifications -->
+      <div id="toast-container"></div>
+
+      <!-- Bottom Build Tray (Category + World Theme Filters + Collapsible) -->
+      <footer id="bottom-tray" class="pixel-panel">
+        <div class="tray-tabs">
+          <div class="category-tabs">
+            <button class="pixel-tab cat-tab active" data-cat="all">ทั้งหมด</button>
+            <button class="pixel-tab cat-tab" data-cat="path">ทางเดิน/คิว</button>
+            <button class="pixel-tab cat-tab" data-cat="ride">เครื่องเล่น</button>
+            <button class="pixel-tab cat-tab" data-cat="shop">ร้านค้า</button>
+            <button class="pixel-tab cat-tab" data-cat="decor">ตกแต่ง</button>
+          </div>
+
+          <div class="theme-tabs">
+            <button class="theme-chip active" data-theme="all" title="แสดงทุกโซน">🌍 ทุกโซน</button>
+            <button class="theme-chip" data-theme="water" title="โซนสวนน้ำ">🏖️</button>
+            <button class="theme-chip" data-theme="thai" title="โซนไทย/งานวัด">🇹🇭</button>
+            <button class="theme-chip" data-theme="japan" title="โซนญี่ปุ่น">🇯🇵</button>
+            <button class="theme-chip" data-theme="europe" title="โซนยุโรป">🇪🇺</button>
+            <button class="theme-chip" data-theme="usa" title="โซนอเมริกา">🇺🇸</button>
+            <button class="theme-chip" data-theme="egypt" title="โซนอียิปต์">🇪🇬</button>
+          </div>
+
+          <div class="tool-buttons">
+            <button id="tool-select" class="pixel-btn tool-btn active" title="เลือกดูข้อมูล (ESC)">
+              👆 เลือก
+            </button>
+            <button id="tool-move" class="pixel-btn tool-btn" title="ย้ายสิ่งปลูกสร้าง (M)">
+              ✋ ย้าย
+            </button>
+            <button id="tool-delete" class="pixel-btn tool-btn danger-btn" title="ลบสิ่งปลูกสร้างคืนเงิน 50% (X)">
+              🗑️ ลบ
+            </button>
+            <button id="btn-tray-toggle" class="pixel-btn tool-btn" title="พับ/กางถาดสร้าง">
+              ▼
+            </button>
+          </div>
+        </div>
+
+        <div id="build-items" class="build-items"></div>
+      </footer>
+    </div>
+
+    <script type="module" src="./dist/main.js"></script>
+  </body>
+</html>

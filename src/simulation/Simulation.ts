@@ -1,0 +1,2303 @@
+import { CATALOG, LAND_PLOTS, STAFF_CATALOG, THEME_META } from '../data/catalog.js';
+import {
+  ActiveCampaign,
+  BuildingInstance,
+  BuildingType,
+  DailyFinanceRecord,
+  FireworkParticle,
+  FloatingText,
+  GridPoint,
+  Guest,
+  LandPlotId,
+  LitterItem,
+  MarketingType,
+  MoodIcon,
+  ParkStats,
+  QuestProgress,
+  Rotation,
+  SaveData,
+  StaffMember,
+  StaffType,
+  WeatherType,
+  WorldTheme,
+} from '../types.js';
+import { ENTRANCE_GATE_TILE, ENTRANCE_X, ENTRANCE_Y, ParkGrid, RideQueueInfo } from './Grid.js';
+import {
+  computeReachableFromEntrance,
+  findNearestReachableTile,
+  findPath,
+  findPathToAny,
+} from './Pathfinding.js';
+
+const STARTING_MONEY = 3000;
+const DAY_CYCLE_SECONDS = 36;
+const BASE_MAX_GUESTS = 55;
+const MAX_LITTER = 75;
+const EMERGENCY_REPAIR_COST = 50;
+const FIREWORKS_COST = 80;
+const MAX_LOAN = 5000;
+const LOAN_STEP = 1000;
+const LOAN_INTEREST_RATE = 0.05;
+
+const GUEST_NAMES = [
+  'น้องมินต์',
+  'ต้นกล้า',
+  'ฟ้าใส',
+  'ข้าวปั้น',
+  'ใบหม่อน',
+  'ภูผา',
+  'น้ำหวาน',
+  'เจเจ',
+  'ปุยฝ้าย',
+  'มะลิ',
+  'บอส',
+  'แก้มใส',
+  'ออมสิน',
+  'พลอย',
+  'นโม',
+  'แพรวา',
+];
+
+const VIP_NAMES = [
+  'คุณก้อง (World Travel)',
+  'คุณพลอย (นักรีวิว 5 ดาว)',
+  'เชฟมิชลิน (VIP)',
+  'มาดามโซเฟีย (VIP)',
+];
+
+const STAFF_NAME_POOL: Record<StaffType, string[]> = {
+  janitor: ['ลุงสมชาย', 'พี่แก้ว', 'น้องเป้', 'พี่นุช', 'ลุงวิทย์'],
+  mechanic: ['ช่างต้อม', 'ช่างเอก', 'ช่างบอย', 'ช่างป๋อง', 'ช่างเก่ง'],
+  mascot: ['พี่หมีพูห์', 'น้องดาว', 'พี่กระต่าย', 'น้องแพนด้า', 'พี่สิงโต'],
+};
+
+const SHIRT_COLORS = ['#e95c5c', '#4a90e2', '#f4a236', '#52b788', '#9b6ef3', '#ec6ea8', '#3ab7bf'];
+const UMBRELLA_COLORS = ['#ff5978', '#4aa8e0', '#f4b942', '#9b6ef3', '#52b788', '#ff8c42'];
+const HAIR_COLORS = ['#3b2820', '#63412c', '#1f1d24', '#a86932', '#d4a14a'];
+const SKIN_COLORS = ['#f8d2b0', '#f1c196', '#e0a87b'];
+const FIREWORK_COLORS = ['#ff5978', '#ffe169', '#5ce1e6', '#7bf1a8', '#c77dff', '#ff9f1c', '#ffffff'];
+
+export interface SimulationEvents {
+  onEarnMoney?: (amount: number, label: string) => void;
+  onSpendMoney?: (amount: number) => void;
+  onUpkeepPaid?: (amount: number, day: number) => void;
+  onRideBroken?: (buildingName: string) => void;
+  onFireworks?: () => void;
+  onStaffChange?: () => void;
+  onWorldChange?: () => void;
+  onToast?: (message: string, kind?: 'info' | 'warn' | 'good') => void;
+}
+
+export class ParkSimulation {
+  readonly grid = new ParkGrid();
+  readonly guests: Guest[] = [];
+  readonly staff: StaffMember[] = [];
+  readonly litter: LitterItem[] = [];
+  readonly floatingTexts: FloatingText[] = [];
+  readonly fireworks: FireworkParticle[] = [];
+
+  money = STARTING_MONEY;
+  isAdmin = false;
+  loanBalance = 0;
+  admissionFee = 15;
+  day = 1;
+  timeOfDay = 0.15; // starts in sunny morning
+  weather: WeatherType = 'sunny';
+  upkeepTimer = 0;
+  totalEarned = 0;
+  totalUpkeepPaid = 0;
+  todayIncome = 0;
+  todayExpenses = 0;
+  financeHistory: DailyFinanceRecord[] = [];
+  simTime = 0;
+
+  // World Tour progression
+  vipReviewsPassed = 0;
+  highestStarsReached = 1;
+  claimedQuests = new Set<string>();
+  activeCampaign: ActiveCampaign | null = null;
+
+  private weatherTimer = 42;
+  private vipTimer = 48;
+  private spawnTimer = 1.0;
+  private guestIdCounter = 1;
+  private staffIdCounter = 1;
+  private litterIdCounter = 1;
+  private floatIdCounter = 1;
+  private reachablePaths = new Set<number>();
+  private reachableAll = new Set<number>();
+  readonly rideQueues = new Map<string, RideQueueInfo>();
+  private events: SimulationEvents;
+
+  constructor(events: SimulationEvents = {}) {
+    this.events = events;
+    this.initStarterPark();
+  }
+
+  initStarterPark(): void {
+    this.grid.clear();
+    this.guests.length = 0;
+    this.staff.length = 0;
+    this.litter.length = 0;
+    this.floatingTexts.length = 0;
+    this.fireworks.length = 0;
+
+    this.money = this.isAdmin ? 999999999 : STARTING_MONEY;
+    this.loanBalance = 0;
+    this.admissionFee = 15;
+    this.day = 1;
+    this.timeOfDay = 0.15;
+    this.weather = 'sunny';
+    this.weatherTimer = 42;
+    this.vipTimer = 45;
+    this.upkeepTimer = 0;
+    this.totalEarned = 0;
+    this.totalUpkeepPaid = 0;
+    this.todayIncome = 0;
+    this.todayExpenses = 0;
+    this.financeHistory = [];
+    this.simTime = 0;
+    this.spawnTimer = 0.8;
+    this.vipReviewsPassed = 0;
+    this.highestStarsReached = 1;
+    this.claimedQuests.clear();
+    this.activeCampaign = null;
+
+    // Main Entrance at top center of starter central plot (x=14..16, y=0..1)
+    this.grid.placeBuilding('entrance', ENTRANCE_X, ENTRANCE_Y);
+
+    // Main cobblestone promenade
+    const starterPaths: GridPoint[] = [
+      { x: 15, y: 2 },
+      { x: 15, y: 3 },
+      { x: 15, y: 4 },
+      { x: 15, y: 5 },
+      { x: 15, y: 6 },
+      { x: 14, y: 6 },
+      { x: 16, y: 6 },
+      { x: 17, y: 6 },
+      { x: 18, y: 6 },
+    ];
+    for (const p of starterPaths) {
+      this.grid.placeBuilding('path', p.x, p.y);
+    }
+
+    // Queue Line leading into starter Carousel
+    this.grid.placeBuilding('queue', 13, 6);
+    this.grid.placeBuilding('queue', 12, 6);
+    this.grid.placeBuilding('carousel', 12, 4);
+
+    // Starter Shaved Ice stall, Bench, Trash Can, Path Lamps, and Trees/Flowers
+    this.grid.placeBuilding('shaved_ice', 17, 5);
+    this.grid.placeBuilding('bench', 16, 5);
+    this.grid.placeBuilding('trash', 18, 5);
+    this.grid.placeBuilding('lamp', 14, 3);
+    this.grid.placeBuilding('lamp', 16, 3);
+    this.grid.placeBuilding('sakura_tree', 11, 3);
+    this.grid.placeBuilding('tree', 19, 4);
+    this.grid.placeBuilding('flower', 14, 4);
+    this.grid.placeBuilding('flower', 16, 4);
+
+    this.recomputeTopology();
+    this.spawnGuest(true, false);
+    this.events.onStaffChange?.();
+    this.events.onWorldChange?.();
+  }
+
+  recomputeTopology(): void {
+    this.reachablePaths = computeReachableFromEntrance(this.grid, false);
+    this.reachableAll = computeReachableFromEntrance(this.grid, true);
+    this.rideQueues.clear();
+
+    for (const b of this.grid.buildings.values()) {
+      if (CATALOG[b.type].category === 'ride') {
+        const info = this.grid.computeQueueLineForRide(b, this.reachablePaths);
+        this.rideQueues.set(b.id, info);
+      }
+    }
+  }
+
+  isTileReachable(x: number, y: number, allowQueue = false): boolean {
+    const key = this.grid.tileKey(x, y);
+    return allowQueue ? this.reachableAll.has(key) : this.reachablePaths.has(key);
+  }
+
+  isBuildingConnected(b: BuildingInstance): boolean {
+    if (b.type === 'entrance') return this.reachablePaths.size > 0;
+    if (b.type === 'path') return this.isTileReachable(b.x, b.y, false);
+    if (b.type === 'queue') return this.isTileReachable(b.x, b.y, true);
+
+    const def = CATALOG[b.type];
+    if (def.category === 'ride') {
+      const q = this.rideQueues.get(b.id);
+      if (q && q.queueTiles.length > 0 && q.entryPathTiles.length > 0) {
+        return true;
+      }
+    }
+    const adj = this.grid.getAdjacentPathTiles(b);
+    return adj.some((p) => this.isTileReachable(p.x, p.y, false));
+  }
+
+  // ---- Theme Synergy ----
+
+  hasThemeSynergy(b: BuildingInstance): boolean {
+    const def = CATALOG[b.type];
+    if (def.theme === 'classic') return false;
+    if (def.category !== 'ride' && def.category !== 'shop') return false;
+
+    const cx = b.x + b.width * 0.5;
+    const cy = b.y + b.height * 0.5;
+    let sameThemeNeighbors = 0;
+
+    for (const other of this.grid.buildings.values()) {
+      if (other.id === b.id) continue;
+      if (CATALOG[other.type].theme !== def.theme) continue;
+      const ox = other.x + other.width * 0.5;
+      const oy = other.y + other.height * 0.5;
+      if (Math.hypot(cx - ox, cy - oy) <= 5.2) {
+        sameThemeNeighbors++;
+        if (sameThemeNeighbors >= 2) return true;
+      }
+    }
+    return false;
+  }
+
+  getActiveWorldThemes(): WorldTheme[] {
+    const set = new Set<WorldTheme>();
+    for (const b of this.grid.buildings.values()) {
+      const theme = CATALOG[b.type].theme;
+      if (theme !== 'classic') set.add(theme);
+    }
+    return Array.from(set);
+  }
+
+  setAdminMode(enabled: boolean): void {
+    this.isAdmin = enabled;
+    if (enabled) {
+      this.money = 999999999;
+      this.highestStarsReached = 5;
+    } else if (this.money >= 900000000) {
+      this.money = STARTING_MONEY;
+    }
+    this.events.onWorldChange?.();
+  }
+
+  private spendMoney(amount: number): boolean {
+    if (this.isAdmin) {
+      this.money = 999999999;
+      return true;
+    }
+    if (this.money < amount) return false;
+    this.money -= amount;
+    return true;
+  }
+
+  adminSetWeather(weather: WeatherType): void {
+    this.weather = weather;
+    this.weatherTimer = 45;
+    this.events.onToast?.(
+      weather === 'rainy' ? '👑 Admin: เปลี่ยนสภาพอากาศเป็นฝนตก' : '👑 Admin: เปลี่ยนสภาพอากาศเป็นแดดออก',
+      'info'
+    );
+  }
+
+  adminSetTimeOfDay(timeOfDay: number, label: string): void {
+    this.timeOfDay = Math.max(0, Math.min(0.99, timeOfDay));
+    this.events.onToast?.(`👑 Admin: เปลี่ยนเวลาเป็น${label}`, 'info');
+  }
+
+  adminSpawnVip(): void {
+    const vip = this.spawnGuest(false, true);
+    if (vip) {
+      this.events.onToast?.(`👑 Admin: เชิญนักรีวิว VIP "${vip.name}" เข้าสวนแล้ว!`, 'good');
+    }
+  }
+
+  adminUnlockAll(): void {
+    this.grid.unlockPlot('west');
+    this.grid.unlockPlot('east');
+    this.grid.unlockPlot('south');
+    this.highestStarsReached = 5;
+    this.launchFireworks(6);
+    this.events.onToast?.('👑 Admin: ปลดล็อกที่ดินทั้งหมดและเครื่องเล่น ★5 เรียบร้อย!', 'good');
+    this.events.onWorldChange?.();
+  }
+
+  adminCleanAndRepairAll(): void {
+    this.litter.length = 0;
+    for (const b of this.grid.buildings.values()) {
+      b.condition = 100;
+      b.broken = false;
+    }
+    this.events.onToast?.('👑 Admin: กวาดขยะและซ่อมเครื่องเล่นทั้งหมด 100% แล้ว!', 'good');
+  }
+
+  // ---- Building Placement / Move / Delete / Pricing ----
+
+  isBuildingUnlocked(type: BuildingType): boolean {
+    if (this.isAdmin) return true;
+    const req = CATALOG[type].unlockStars ?? 1;
+    return this.highestStarsReached >= req;
+  }
+
+  placeBuilding(
+    type: BuildingType,
+    x: number,
+    y: number,
+    rotation: Rotation = 0
+  ): { ok: boolean; reason?: string; building?: BuildingInstance } {
+    const def = CATALOG[type];
+    if (!this.isBuildingUnlocked(type)) {
+      return {
+        ok: false,
+        reason: `ต้องมีเรตติ้งสวนสนุก ★${def.unlockStars} เพื่อปลดล็อก "${def.name}"`,
+      };
+    }
+    if (!this.grid.canPlace(type, x, y, rotation)) {
+      const locked = this.grid.getLockedPlotAt(x, y);
+      if (locked) {
+        return {
+          ok: false,
+          reason: `พื้นที่นี้ยังล็อกอยู่ — ซื้อขยาย "${LAND_PLOTS[locked].name}" (฿${LAND_PLOTS[locked].cost.toLocaleString()})`,
+        };
+      }
+      return { ok: false, reason: 'ไม่สามารถวางในตำแหน่งนี้ได้' };
+    }
+    if (!this.isAdmin && this.money < def.cost) {
+      return { ok: false, reason: `เงินไม่พอ (ต้องการ ฿${def.cost.toLocaleString()})` };
+    }
+
+    const building = this.grid.placeBuilding(type, x, y, { rotation });
+    if (!building) {
+      return { ok: false, reason: 'วางไม่สำเร็จ' };
+    }
+
+    this.spendMoney(def.cost);
+    this.events.onSpendMoney?.(def.cost);
+    if (!this.isAdmin) {
+      this.addFloatingText(x + building.width * 0.5, y + 0.2, `-฿${def.cost}`, '#ffe08a');
+    }
+    this.recomputeTopology();
+    this.checkStarProgression();
+
+    if (this.hasThemeSynergy(building)) {
+      const meta = THEME_META[def.theme];
+      this.events.onToast?.(
+        `✨ โบนัสโซน${meta.label}! "${def.name}" ได้รับโบนัสความสุขและรายได้เพิ่ม`,
+        'good'
+      );
+    } else if (
+      type !== 'path' &&
+      type !== 'queue' &&
+      def.category !== 'decor' &&
+      !this.isBuildingConnected(building)
+    ) {
+      this.events.onToast?.(`วาง "${def.name}" แล้ว! อย่าลืมเชื่อมทางเดินหรือทางเดินคิวให้ถึงประตูหลัก`, 'info');
+    }
+
+    this.events.onWorldChange?.();
+    return { ok: true, building };
+  }
+
+  deleteBuildingAt(x: number, y: number): { ok: boolean; refund?: number; name?: string; reason?: string } {
+    const b = this.grid.getBuildingAt(x, y);
+    if (!b) return { ok: false, reason: 'ไม่มีสิ่งปลูกสร้างตรงนี้' };
+    const def = CATALOG[b.type];
+    if (!def.removable) {
+      return { ok: false, reason: 'ไม่สามารถลบประตูทางเข้าหลักได้' };
+    }
+
+    this.ejectBuildingGuests(b);
+    this.grid.removeBuilding(b.id);
+    const refund = Math.floor(def.cost * 0.5);
+    this.money += refund;
+
+    if (b.type === 'path' || b.type === 'queue') {
+      for (let i = this.litter.length - 1; i >= 0; i--) {
+        if (this.litter[i].x === x && this.litter[i].y === y) {
+          this.litter.splice(i, 1);
+        }
+      }
+    }
+
+    this.recomputeTopology();
+    if (refund > 0) {
+      this.addFloatingText(b.x + b.width * 0.5, b.y + 0.2, `+฿${refund}`, '#9cf7a8');
+    }
+    this.revalidateEntitiesAfterGridChange(b.id);
+    this.events.onWorldChange?.();
+    return { ok: true, refund, name: def.name };
+  }
+
+  moveBuilding(id: string, newX: number, newY: number, newRotation?: Rotation): { ok: boolean; reason?: string } {
+    const b = this.grid.buildings.get(id);
+    if (!b) return { ok: false, reason: 'ไม่พบสิ่งปลูกสร้าง' };
+    const def = CATALOG[b.type];
+    if (!def.movable) return { ok: false, reason: 'ไม่สามารถย้ายสิ่งปลูกสร้างนี้ได้' };
+    const rot = newRotation ?? b.rotation;
+    if (!this.grid.canPlace(b.type, newX, newY, rot, id)) {
+      return { ok: false, reason: 'ตำแหน่งปลายทางไม่ว่างหรืออยู่นอกพื้นที่ปลดล็อก' };
+    }
+
+    this.ejectBuildingGuests(b);
+    this.grid.moveBuilding(id, newX, newY, rot);
+    this.recomputeTopology();
+    this.revalidateEntitiesAfterGridChange(id);
+
+    this.addFloatingText(newX + b.width * 0.5, newY + 0.2, 'ย้ายแล้ว!', '#bfe8ff');
+    this.events.onWorldChange?.();
+    return { ok: true };
+  }
+
+  setBuildingPrice(id: string, newPrice: number): { ok: boolean; price?: number } {
+    const b = this.grid.buildings.get(id);
+    if (!b) return { ok: false };
+    const def = CATALOG[b.type];
+    if (def.category !== 'ride' && def.category !== 'shop') return { ok: false };
+    const maxPrice = Math.max(80, def.ticketPrice * 3);
+    b.price = Math.max(0, Math.min(maxPrice, Math.round(newPrice)));
+    return { ok: true, price: b.price };
+  }
+
+  getPriceFairness(b: BuildingInstance): { label: string; tone: 'good' | 'ok' | 'warn' | 'bad' } {
+    const base = CATALOG[b.type].ticketPrice;
+    if (base <= 0) return { label: 'ฟรี', tone: 'good' };
+    const effectiveBase = this.hasThemeSynergy(b) ? base * 1.2 : base;
+    const ratio = b.price / effectiveBase;
+    if (ratio <= 0.78) return { label: 'ถูกมาก (คนชอบ!)', tone: 'good' };
+    if (ratio <= 1.22) return { label: 'เหมาะสม', tone: 'ok' };
+    if (ratio <= 1.62) return { label: 'ค่อนข้างแพง', tone: 'warn' };
+    return { label: 'แพงเกินไป!', tone: 'bad' };
+  }
+
+  emergencyRepairBuilding(id: string): { ok: boolean; reason?: string } {
+    const b = this.grid.buildings.get(id);
+    if (!b || CATALOG[b.type].category !== 'ride') {
+      return { ok: false, reason: 'ไม่พบเครื่องเล่น' };
+    }
+    if (!b.broken && b.condition >= 95) {
+      return { ok: false, reason: 'เครื่องเล่นสภาพดีอยู่แล้ว' };
+    }
+    if (!this.spendMoney(EMERGENCY_REPAIR_COST)) {
+      return { ok: false, reason: `เงินไม่พอ (ต้องใช้ ฿${EMERGENCY_REPAIR_COST})` };
+    }
+    this.todayExpenses += EMERGENCY_REPAIR_COST;
+    b.condition = 100;
+    b.broken = false;
+    this.addFloatingText(b.x + b.width * 0.5, b.y + 0.2, `ซ่อมด่วน -฿${EMERGENCY_REPAIR_COST}`, '#aee3ff');
+    this.events.onToast?.(`ซ่อม "${CATALOG[b.type].name}" เสร็จเรียบร้อย!`, 'good');
+    return { ok: true };
+  }
+
+  // ---- Finance, Marketing, Land Expansion & Fireworks ----
+
+  setAdmissionFee(fee: number): number {
+    this.admissionFee = Math.max(0, Math.min(60, Math.round(fee)));
+    return this.admissionFee;
+  }
+
+  borrowLoan(): { ok: boolean; reason?: string } {
+    if (this.loanBalance + LOAN_STEP > MAX_LOAN) {
+      return { ok: false, reason: `วงเงินกู้เต็มแล้ว (สูงสุด ฿${MAX_LOAN.toLocaleString()})` };
+    }
+    this.loanBalance += LOAN_STEP;
+    this.money += LOAN_STEP;
+    this.addFloatingText(ENTRANCE_X + 1.5, ENTRANCE_Y + 1.4, `กู้เงิน +฿${LOAN_STEP}`, '#ffe08a');
+    this.events.onToast?.(`กู้เงินธนาคาร ฿${LOAN_STEP.toLocaleString()} (ดอกเบี้ย 5%/วัน)`, 'info');
+    return { ok: true };
+  }
+
+  repayLoan(amount: number): { ok: boolean; paid?: number; reason?: string } {
+    if (this.loanBalance <= 0) {
+      return { ok: false, reason: 'ไม่มีหนี้ค้างชำระ' };
+    }
+    const pay = Math.min(this.loanBalance, amount);
+    if (this.money < pay) {
+      return { ok: false, reason: `เงินไม่พอคืนหนี้ ฿${pay.toLocaleString()}` };
+    }
+    this.money -= pay;
+    this.loanBalance -= pay;
+    this.events.onToast?.(`คืนหนี้ธนาคาร ฿${pay.toLocaleString()} (คงเหลือ ฿${this.loanBalance.toLocaleString()})`, 'good');
+    return { ok: true, paid: pay };
+  }
+
+  startMarketing(type: MarketingType): { ok: boolean; reason?: string } {
+    const cfg =
+      type === 'flyers'
+        ? { name: 'แจกใบปลิวท้องถิ่น', cost: 200, duration: 36, spawnBoost: 1.7, extraCap: 10 }
+        : { name: 'โฆษณาทีวีรอบโลก', cost: 550, duration: 52, spawnBoost: 2.5, extraCap: 20 };
+
+    if (!this.spendMoney(cfg.cost)) {
+      return { ok: false, reason: `เงินไม่พอทำแคมเปญ (ต้องการ ฿${cfg.cost})` };
+    }
+    this.todayExpenses += cfg.cost;
+    this.activeCampaign = {
+      type,
+      name: cfg.name,
+      remaining: cfg.duration,
+      duration: cfg.duration,
+      spawnBoost: cfg.spawnBoost,
+      extraCap: cfg.extraCap,
+    };
+    this.events.onToast?.(`📣 เริ่มแคมเปญ "${cfg.name}" แล้ว! นักท่องเที่ยวจะเข้าสวนเร็วขึ้น`, 'good');
+    return { ok: true };
+  }
+
+  triggerPaidFireworks(): { ok: boolean; reason?: string } {
+    if (!this.spendMoney(FIREWORKS_COST)) {
+      return { ok: false, reason: `เงินไม่พอจุดพลุ (ต้องการ ฿${FIREWORKS_COST})` };
+    }
+    this.todayExpenses += FIREWORKS_COST;
+    this.launchFireworks(6);
+    this.events.onToast?.('🎆 จุดพลุเทศกาล! ลูกค้าทั้งสวนมีความสุขเพิ่มขึ้นอย่างมาก', 'good');
+    return { ok: true };
+  }
+
+  launchFireworks(bursts = 4): void {
+    const cx = ENTRANCE_X + 1.5;
+    const cy = 6.5;
+    for (let b = 0; b < bursts; b++) {
+      const bx = cx + (Math.random() - 0.5) * 14;
+      const by = cy + (Math.random() - 0.5) * 7;
+      const color = FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)];
+      const secondColor = FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)];
+      const count = 22;
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.25;
+        const speed = 1.6 + Math.random() * 2.8;
+        this.fireworks.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.8,
+          color: i % 2 === 0 ? color : secondColor,
+          life: 0,
+          maxLife: 1.0 + Math.random() * 0.7,
+          size: Math.random() > 0.4 ? 3 : 2,
+        });
+      }
+    }
+
+    for (const g of this.guests) {
+      g.happiness = Math.min(100, g.happiness + 14);
+      g.fun = Math.min(100, g.fun + 10);
+      this.setGuestMood(g, 'happy', 3.5);
+    }
+
+    this.events.onFireworks?.();
+  }
+
+  buyLandPlot(plotId: LandPlotId): { ok: boolean; reason?: string } {
+    const plot = LAND_PLOTS[plotId];
+    if (!plot) return { ok: false, reason: 'ไม่พบพื้นที่' };
+    if (this.grid.unlockedPlots.has(plotId)) {
+      return { ok: false, reason: 'ปลดล็อกพื้นที่นี้แล้ว' };
+    }
+    if (!this.spendMoney(plot.cost)) {
+      return { ok: false, reason: `เงินไม่พอขยายพื้นที่ (ต้องการ ฿${plot.cost.toLocaleString()})` };
+    }
+    this.grid.unlockPlot(plotId);
+    this.launchFireworks(5);
+    this.events.onToast?.(`🗺️ ปลดล็อก "${plot.name}" เรียบร้อยแล้ว!`, 'good');
+    this.events.onWorldChange?.();
+    return { ok: true };
+  }
+
+  // ---- Quests & Star Rating ----
+
+  calculateStarRating(): { stars: number; score: number } {
+    const rideTypes = new Set<BuildingType>();
+    let connectedRides = 0;
+    let connectedShops = 0;
+    for (const b of this.grid.buildings.values()) {
+      const def = CATALOG[b.type];
+      if (def.category === 'ride' && !b.broken && this.isBuildingConnected(b)) {
+        connectedRides++;
+        rideTypes.add(b.type);
+      } else if (def.category === 'shop' && this.isBuildingConnected(b)) {
+        connectedShops++;
+      }
+    }
+
+    const rideScore = Math.min(30, connectedRides * 5 + rideTypes.size * 3.5);
+    const shopScore = Math.min(10, connectedShops * 3);
+    const guestScore = Math.min(18, this.guests.length * 0.8);
+    const moodScore = (this.calculateSatisfaction() / 100) * 16 + (this.calculateCleanliness() / 100) * 6;
+    const themeScore = Math.min(12, this.getActiveWorldThemes().length * 3);
+    const vipScore = Math.min(8, this.vipReviewsPassed * 4);
+
+    const score = Math.round(Math.max(5, Math.min(100, rideScore + shopScore + guestScore + moodScore + themeScore + vipScore)));
+    let stars = 1;
+    if (score >= 85) stars = 5;
+    else if (score >= 68) stars = 4;
+    else if (score >= 48) stars = 3;
+    else if (score >= 28) stars = 2;
+
+    return { stars, score };
+  }
+
+  private checkStarProgression(): void {
+    const { stars } = this.calculateStarRating();
+    if (stars > this.highestStarsReached) {
+      this.highestStarsReached = stars;
+      this.launchFireworks(7);
+      const unlockedNames = Object.values(CATALOG)
+        .filter((d) => d.unlockStars === stars)
+        .map((d) => d.name);
+      const unlockMsg = unlockedNames.length > 0 ? ` ปลดล็อก: ${unlockedNames.join(', ')}!` : '';
+      this.events.onToast?.(`🌟 ยินดีด้วย! สวนสนุกเลื่อนระดับเป็น ★${stars} ดาว!${unlockMsg}`, 'good');
+      this.events.onWorldChange?.();
+    }
+  }
+
+  getQuests(): QuestProgress[] {
+    let japanCount = 0;
+    let shopCount = 0;
+    for (const b of this.grid.buildings.values()) {
+      const def = CATALOG[b.type];
+      if (def.theme === 'japan') japanCount++;
+      if (def.category === 'shop') shopCount++;
+    }
+    const staffJobsTotal = this.staff.reduce((acc, s) => acc + s.jobsDone, 0);
+    const worldThemesCount = this.getActiveWorldThemes().length;
+    const cleanliness = this.calculateCleanliness();
+    const { stars } = this.calculateStarRating();
+
+    const defs: Array<{
+      id: string;
+      title: string;
+      description: string;
+      reward: number;
+      current: number;
+      target: number;
+    }> = [
+      {
+        id: 'q_guests_10',
+        title: 'ยินดีต้อนรับสู่ World Tour',
+        description: 'มีลูกค้าอยู่ในสวนสนุกพร้อมกัน 10 คน',
+        reward: 300,
+        current: this.guests.length,
+        target: 10,
+      },
+      {
+        id: 'q_staff_2',
+        title: 'ทีมงานมืออาชีพ',
+        description: 'จ้างพนักงานอย่างน้อย 2 คน',
+        reward: 350,
+        current: this.staff.length,
+        target: 2,
+      },
+      {
+        id: 'q_japan_zone',
+        title: 'แดนซากุระ 🇯🇵',
+        description: 'วางสิ่งปลูกสร้างหรือของตกแต่งโซนญี่ปุ่นรวม 3 ชิ้น',
+        reward: 450,
+        current: japanCount,
+        target: 3,
+      },
+      {
+        id: 'q_shops_clean',
+        title: 'ถนนคนเดินสะอาดใส',
+        description: 'มีร้านค้าอย่างน้อย 3 ร้าน (พร้อมรักษาความสะอาด ≥ 80%)',
+        reward: 500,
+        current: cleanliness >= 80 ? shopCount : Math.min(2, shopCount),
+        target: 3,
+      },
+      {
+        id: 'q_staff_jobs',
+        title: 'บริการระดับพรีเมียม',
+        description: 'ให้พนักงานทำงานสำเร็จสะสม 10 ครั้ง',
+        reward: 600,
+        current: staffJobsTotal,
+        target: 10,
+      },
+      {
+        id: 'q_4_themes',
+        title: 'รอบโลก 4 ทวีป 🌍',
+        description: 'สร้างสิ่งปลูกสร้างจาก 4 โซนประเทศขึ้นไป',
+        reward: 900,
+        current: worldThemesCount,
+        target: 4,
+      },
+      {
+        id: 'q_vip_pass',
+        title: 'ขวัญใจนักรีวิว VIP 🌟',
+        description: 'ผ่านการประเมิน 5 ดาวจากลูกค้า VIP 1 ครั้ง',
+        reward: 1000,
+        current: this.vipReviewsPassed,
+        target: 1,
+      },
+      {
+        id: 'q_5_stars',
+        title: 'แกรนด์พาร์ค 5 ดาวระดับโลก 🏆',
+        description: 'พัฒนาเรตติ้งสวนสนุกให้ถึงระดับ 5 ดาว',
+        reward: 2500,
+        current: Math.max(stars, this.highestStarsReached),
+        target: 5,
+      },
+    ];
+
+    return defs.map((d) => {
+      const claimed = this.claimedQuests.has(d.id);
+      const completed = claimed || d.current >= d.target;
+      return {
+        ...d,
+        current: Math.min(d.target, d.current),
+        completed,
+        claimed,
+      };
+    });
+  }
+
+  claimQuest(id: string): { ok: boolean; reward?: number; reason?: string } {
+    const q = this.getQuests().find((item) => item.id === id);
+    if (!q) return { ok: false, reason: 'ไม่พบภารกิจ' };
+    if (q.claimed) return { ok: false, reason: 'รับรางวัลไปแล้ว' };
+    if (!q.completed) return { ok: false, reason: 'ภารกิจยังไม่สำเร็จ' };
+
+    this.claimedQuests.add(id);
+    this.money += q.reward;
+    this.todayIncome += q.reward;
+    this.totalEarned += q.reward;
+    this.launchFireworks(5);
+    this.addFloatingText(ENTRANCE_X + 1.5, ENTRANCE_Y + 1.2, `รางวัลภารกิจ +฿${q.reward}`, '#ffe169');
+    this.events.onToast?.(`🏆 สำเร็จภารกิจ "${q.title}" รับรางวัล ฿${q.reward.toLocaleString()}!`, 'good');
+    this.events.onWorldChange?.();
+    return { ok: true, reward: q.reward };
+  }
+
+  // ---- Staff Management ----
+
+  hireStaff(type: StaffType): { ok: boolean; staff?: StaffMember; reason?: string } {
+    const def = STAFF_CATALOG[type];
+    if (!this.isAdmin && this.money < def.hireCost) {
+      return { ok: false, reason: `เงินไม่พอจ้าง${def.name} (ต้องการ ฿${def.hireCost})` };
+    }
+    if (this.staff.length >= 20) {
+      return { ok: false, reason: 'จำนวนพนักงานเต็มแล้ว (สูงสุด 20 คน)' };
+    }
+    if (!this.grid.isWalkable(ENTRANCE_GATE_TILE.x, ENTRANCE_GATE_TILE.y, true)) {
+      return { ok: false, reason: 'ต้องมีทางเดินเชื่อมต่อประตูทางเข้าก่อนจ้างพนักงาน' };
+    }
+
+    this.spendMoney(def.hireCost);
+    const pool = STAFF_NAME_POOL[type];
+    const countOfType = this.staff.filter((s) => s.type === type).length;
+    const name = `${pool[countOfType % pool.length]}${countOfType >= pool.length ? ` #${countOfType + 1}` : ''}`;
+
+    const member: StaffMember = {
+      id: `s_${this.staffIdCounter++}`,
+      type,
+      name,
+      x: ENTRANCE_GATE_TILE.x + 0.5,
+      y: ENTRANCE_GATE_TILE.y + 0.5,
+      path: [],
+      pathIndex: 0,
+      state: 'patrolling',
+      targetId: null,
+      workTimer: 0,
+      facing: 1,
+      walkPhase: Math.random() * Math.PI * 2,
+      patrolZone: [],
+      jobsDone: 0,
+    };
+
+    this.staff.push(member);
+    this.addFloatingText(ENTRANCE_GATE_TILE.x + 0.5, ENTRANCE_GATE_TILE.y, `จ้าง${def.name}!`, '#aee3ff');
+    this.events.onStaffChange?.();
+    return { ok: true, staff: member };
+  }
+
+  fireStaff(id: string): boolean {
+    const idx = this.staff.findIndex((s) => s.id === id);
+    if (idx === -1) return false;
+    const removed = this.staff.splice(idx, 1)[0];
+    this.events.onToast?.(`ไล่ ${removed.name} (${STAFF_CATALOG[removed.type].name}) ออกแล้ว`, 'info');
+    this.events.onStaffChange?.();
+    return true;
+  }
+
+  setPatrolTile(staffId: string, x: number, y: number, add: boolean): boolean {
+    const s = this.staff.find((m) => m.id === staffId);
+    if (!s || !this.grid.isTileUnlocked(x, y)) return false;
+    const key = this.grid.tileKey(x, y);
+    const has = s.patrolZone.includes(key);
+    if (add && !has) {
+      s.patrolZone.push(key);
+      return true;
+    }
+    if (!add && has) {
+      s.patrolZone = s.patrolZone.filter((k) => k !== key);
+      return true;
+    }
+    return false;
+  }
+
+  clearPatrolZone(staffId: string): void {
+    const s = this.staff.find((m) => m.id === staffId);
+    if (!s) return;
+    s.patrolZone = [];
+    this.events.onStaffChange?.();
+  }
+
+  private isCoordInPatrol(s: StaffMember, tx: number, ty: number): boolean {
+    if (s.patrolZone.length === 0) return true;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) > 1) continue;
+        const nx = tx + dx;
+        const ny = ty + dy;
+        if (!this.grid.inBounds(nx, ny)) continue;
+        if (s.patrolZone.includes(this.grid.tileKey(nx, ny))) return true;
+      }
+    }
+    return false;
+  }
+
+  private isBuildingInPatrol(s: StaffMember, b: BuildingInstance): boolean {
+    if (s.patrolZone.length === 0) return true;
+    for (let dy = 0; dy < b.height; dy++) {
+      for (let dx = 0; dx < b.width; dx++) {
+        if (this.isCoordInPatrol(s, b.x + dx, b.y + dy)) return true;
+      }
+    }
+    return false;
+  }
+
+  private ejectBuildingGuests(b: BuildingInstance): void {
+    const adj = this.grid.getAdjacentPathTiles(b);
+    const fallback = adj[0] ?? this.grid.getAdjacentWalkableTiles(b)[0] ?? ENTRANCE_GATE_TILE;
+
+    for (const guestId of [...b.occupants]) {
+      const g = this.guests.find((x) => x.id === guestId);
+      if (!g) continue;
+      g.state = 'wandering';
+      g.targetBuildingId = null;
+      g.useTimer = 0;
+      g.path = [];
+      g.pathIndex = 0;
+      g.x = fallback.x + 0.5;
+      g.y = fallback.y + 0.5;
+    }
+    b.occupants.length = 0;
+
+    for (const guestId of [...b.queueGuestIds]) {
+      const g = this.guests.find((x) => x.id === guestId);
+      if (!g) continue;
+      g.state = 'wandering';
+      g.targetBuildingId = null;
+      g.queueWaitTime = 0;
+      g.path = [];
+      g.pathIndex = 0;
+    }
+    b.queueGuestIds.length = 0;
+  }
+
+  private revalidateEntitiesAfterGridChange(changedBuildingId: string): void {
+    for (const g of this.guests) {
+      if (g.state === 'using_building') continue;
+
+      if (g.targetBuildingId === changedBuildingId) {
+        this.removeGuestFromAnyQueue(g.id);
+        g.targetBuildingId = null;
+        g.path = [];
+        g.pathIndex = 0;
+        g.state = 'wandering';
+      }
+
+      if (g.state === 'queuing' && g.targetBuildingId) {
+        const info = this.rideQueues.get(g.targetBuildingId);
+        if (!info || info.queueTiles.length === 0 || info.entryPathTiles.length === 0) {
+          this.removeGuestFromAnyQueue(g.id);
+          g.targetBuildingId = null;
+          g.state = 'wandering';
+          g.path = [];
+          g.pathIndex = 0;
+        }
+      }
+
+      const gx = Math.floor(g.x);
+      const gy = Math.floor(g.y);
+      const allowQueue = g.state === 'queuing';
+      if (!this.grid.isWalkable(gx, gy, allowQueue)) {
+        const nearest = findNearestReachableTile(this.grid, this.reachablePaths, g.x, g.y);
+        if (nearest) {
+          g.x = nearest.x + 0.5;
+          g.y = nearest.y + 0.5;
+        } else {
+          g.state = 'leaving';
+          g.x = ENTRANCE_GATE_TILE.x + 0.5;
+          g.y = ENTRANCE_GATE_TILE.y + 0.5;
+        }
+        g.path = [];
+        g.pathIndex = 0;
+        continue;
+      }
+
+      const broken = g.path
+        .slice(g.pathIndex)
+        .some((pt) => !this.grid.isWalkable(pt.x, pt.y, g.state === 'queuing'));
+      if (broken) {
+        g.path = [];
+        g.pathIndex = 0;
+        if (g.state === 'walking_to_target') {
+          g.targetBuildingId = null;
+          g.state = 'wandering';
+        }
+      }
+    }
+
+    for (const s of this.staff) {
+      if (s.targetId === changedBuildingId) {
+        s.targetId = null;
+        s.state = 'patrolling';
+        s.workTimer = 0;
+      }
+      const sx = Math.floor(s.x);
+      const sy = Math.floor(s.y);
+      if (!this.grid.isWalkable(sx, sy, true)) {
+        const nearest = findNearestReachableTile(this.grid, this.reachableAll, s.x, s.y);
+        if (nearest) {
+          s.x = nearest.x + 0.5;
+          s.y = nearest.y + 0.5;
+        }
+        s.path = [];
+        s.pathIndex = 0;
+      } else {
+        const broken = s.path.slice(s.pathIndex).some((pt) => !this.grid.isWalkable(pt.x, pt.y, true));
+        if (broken) {
+          s.path = [];
+          s.pathIndex = 0;
+        }
+      }
+    }
+  }
+
+  private removeGuestFromAnyQueue(guestId: string): void {
+    for (const b of this.grid.buildings.values()) {
+      const idx = b.queueGuestIds.indexOf(guestId);
+      if (idx !== -1) b.queueGuestIds.splice(idx, 1);
+    }
+  }
+
+  // ---- Main Simulation Tick ----
+
+  update(dt: number): void {
+    this.simTime += dt;
+
+    // 1. Day/Night Cycle & Daily Finance Rollover
+    this.upkeepTimer += dt;
+    this.timeOfDay = (this.timeOfDay + dt / DAY_CYCLE_SECONDS) % 1;
+
+    if (this.upkeepTimer >= DAY_CYCLE_SECONDS) {
+      this.upkeepTimer -= DAY_CYCLE_SECONDS;
+      const buildingUpkeep = this.calculateBuildingUpkeep();
+      const staffWages = this.calculateStaffWages();
+      const loanInterest = this.calculateLoanInterest();
+      const totalUpkeep = buildingUpkeep + staffWages + loanInterest;
+
+      if (totalUpkeep > 0) {
+        if (!this.isAdmin) this.money -= totalUpkeep;
+        this.todayExpenses += totalUpkeep;
+        this.totalUpkeepPaid += totalUpkeep;
+        this.addFloatingText(
+          ENTRANCE_X + 1.5,
+          ENTRANCE_Y + 1.5,
+          `ค่าใช้จ่ายประจำวัน -฿${totalUpkeep}`,
+          '#ff9b85'
+        );
+        this.events.onUpkeepPaid?.(totalUpkeep, this.day + 1);
+      }
+
+      // Record daily financial summary (keep last 7 days)
+      this.financeHistory.push({
+        day: this.day,
+        income: this.todayIncome,
+        expenses: this.todayExpenses,
+        net: this.todayIncome - this.todayExpenses,
+      });
+      if (this.financeHistory.length > 7) this.financeHistory.shift();
+      this.todayIncome = 0;
+      this.todayExpenses = 0;
+      this.day += 1;
+      this.checkStarProgression();
+    }
+
+    // 2. Weather Cycle
+    this.weatherTimer -= dt;
+    if (this.weatherTimer <= 0) {
+      if (this.weather === 'sunny') {
+        if (Math.random() < 0.36) {
+          this.weather = 'rainy';
+          this.weatherTimer = 20 + Math.random() * 12;
+          this.events.onToast?.('🌧️ ฝนเริ่มตกแล้ว! ลูกค้าจะชอบเครื่องเล่นในร่มและร้านขายร่ม', 'info');
+        } else {
+          this.weatherTimer = 28 + Math.random() * 18;
+        }
+      } else {
+        this.weather = 'sunny';
+        this.weatherTimer = 36 + Math.random() * 20;
+        this.events.onToast?.('☀️ ฝนหยุดแล้ว ท้องฟ้ากลับมาแจ่มใส!', 'good');
+      }
+    }
+
+    // 3. Active Marketing Campaign Countdown
+    if (this.activeCampaign) {
+      this.activeCampaign.remaining -= dt;
+      if (this.activeCampaign.remaining <= 0) {
+        this.events.onToast?.(`📣 แคมเปญ "${this.activeCampaign.name}" สิ้นสุดลงแล้ว`, 'info');
+        this.activeCampaign = null;
+      }
+    }
+
+    // 4. VIP Park Reviewer Spawning
+    this.updateVipSpawner(dt);
+
+    // 5. Ride Wear, Breakdown & Queue Boarding
+    this.updateRidesAndQueues(dt);
+
+    // 6. Regular Guest Spawning
+    this.updateSpawning(dt);
+
+    // 7. Update Guests
+    for (let i = this.guests.length - 1; i >= 0; i--) {
+      const g = this.guests[i];
+      if (this.updateGuest(g, dt)) {
+        if (g.isVip) this.completeVipReview(g);
+        this.removeGuestFromAnyQueue(g.id);
+        this.guests.splice(i, 1);
+      }
+    }
+
+    // 8. Update Staff
+    for (const s of this.staff) {
+      this.updateStaff(s, dt);
+    }
+
+    // 9. Update Fireworks Particles
+    for (let i = this.fireworks.length - 1; i >= 0; i--) {
+      const p = this.fireworks[i];
+      p.life += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 3.2 * dt; // gravity
+      p.vx *= 0.98;
+      if (p.life >= p.maxLife) {
+        this.fireworks.splice(i, 1);
+      }
+    }
+
+    // 10. Update Floating Texts
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.life += dt;
+      ft.y -= dt * 0.65;
+      if (ft.life >= ft.maxLife) {
+        this.floatingTexts.splice(i, 1);
+      }
+    }
+  }
+
+  private updateVipSpawner(dt: number): void {
+    const hasVip = this.guests.some((g) => g.isVip);
+    if (hasVip || this.reachablePaths.size < 4) return;
+
+    this.vipTimer -= dt;
+    if (this.vipTimer <= 0) {
+      this.vipTimer = 78 + Math.random() * 28;
+      const vip = this.spawnGuest(false, true);
+      if (vip) {
+        this.events.onToast?.(`🌟 นักรีวิว VIP "${vip.name}" เดินทางมาตรวจสวนสนุกแล้ว!`, 'info');
+      }
+    }
+  }
+
+  private completeVipReview(vip: Guest): void {
+    const parkScore = (vip.happiness * 0.65 + this.calculateCleanliness() * 0.35);
+    if (parkScore >= 68) {
+      this.vipReviewsPassed += 1;
+      const prize = 400;
+      this.money += prize;
+      this.todayIncome += prize;
+      this.totalEarned += prize;
+      this.launchFireworks(6);
+      this.addFloatingText(ENTRANCE_X + 1.5, ENTRANCE_Y + 1.0, `รีวิว 5 ดาว! +฿${prize}`, '#ffe169');
+      this.events.onToast?.(
+        `🌟 ${vip.name} ประทับใจมากให้รีวิว 5 ดาว! รับรางวัล ฿${prize} และเรียกนักท่องเที่ยวเพิ่ม`,
+        'good'
+      );
+      if (!this.activeCampaign) {
+        this.activeCampaign = {
+          type: 'flyers',
+          name: 'กระแสรีวิว 5 ดาวจาก VIP',
+          remaining: 26,
+          duration: 26,
+          spawnBoost: 1.8,
+          extraCap: 10,
+        };
+      }
+      this.checkStarProgression();
+    } else {
+      const tip =
+        this.calculateCleanliness() < 75
+          ? 'ความสะอาดยังไม่ค่อยดี'
+          : 'อยากให้เพิ่มเครื่องเล่นและร้านค้าให้หลากหลายขึ้น';
+      this.events.onToast?.(`📝 ${vip.name} กลับไปแล้ว — ข้อเสนอแนะ: ${tip}`, 'warn');
+    }
+  }
+
+  private updateRidesAndQueues(dt: number): void {
+    for (const b of this.grid.buildings.values()) {
+      const def = CATALOG[b.type];
+      if (def.category !== 'ride') continue;
+
+      if (!b.broken) {
+        const wearRate = b.occupants.length > 0 ? 0.68 : 0.1;
+        b.condition = Math.max(0, b.condition - wearRate * dt);
+        if (b.condition <= 0) {
+          this.triggerRideBreakdown(b);
+          continue;
+        }
+      }
+
+      for (let i = b.queueGuestIds.length - 1; i >= 0; i--) {
+        const gid = b.queueGuestIds[i];
+        const g = this.guests.find((x) => x.id === gid);
+        if (!g || g.state !== 'queuing' || g.targetBuildingId !== b.id) {
+          b.queueGuestIds.splice(i, 1);
+        }
+      }
+
+      if (!b.broken && b.queueGuestIds.length > 0 && b.occupants.length < def.capacity) {
+        const info = this.rideQueues.get(b.id);
+        const frontTile = info?.queueTiles[0];
+        const frontGuest = this.guests.find((x) => x.id === b.queueGuestIds[0]);
+        if (frontGuest && frontTile) {
+          const distToFront = Math.hypot(frontTile.x + 0.5 - frontGuest.x, frontTile.y + 0.5 - frontGuest.y);
+          if (distToFront < 0.45) {
+            b.queueGuestIds.shift();
+            b.occupants.push(frontGuest.id);
+            frontGuest.state = 'using_building';
+            frontGuest.useTimer = def.duration;
+            frontGuest.queueWaitTime = 0;
+            frontGuest.path = [];
+            frontGuest.pathIndex = 0;
+          }
+        }
+      }
+    }
+  }
+
+  private triggerRideBreakdown(b: BuildingInstance): void {
+    b.broken = true;
+    b.condition = 0;
+    const def = CATALOG[b.type];
+    this.ejectBuildingGuests(b);
+    this.addFloatingText(b.x + b.width * 0.5, b.y, '🔧 เสียแล้ว!', '#ff7675');
+    this.events.onRideBroken?.(def.name);
+    this.events.onToast?.(`⚠️ "${def.name}" เสียและหยุดให้บริการ! จ้างช่างซ่อมบำรุงหรือกดซ่อมด่วน`, 'warn');
+  }
+
+  private updateSpawning(dt: number): void {
+    if (this.reachablePaths.size < 2) return;
+    const maxCap = BASE_MAX_GUESTS + (this.activeCampaign?.extraCap ?? 0);
+    if (this.guests.length >= maxCap) return;
+
+    let connectedRides = 0;
+    let connectedShops = 0;
+    for (const b of this.grid.buildings.values()) {
+      const cat = CATALOG[b.type].category;
+      if (cat === 'ride' && !b.broken && this.isBuildingConnected(b)) connectedRides++;
+      if (cat === 'shop' && this.isBuildingConnected(b)) connectedShops++;
+    }
+
+    // Admission fee demand multiplier
+    const feeFactor =
+      this.admissionFee <= 15
+        ? 1.15
+        : this.admissionFee <= 30
+          ? 0.9
+          : this.admissionFee <= 45
+            ? 0.6
+            : 0.32;
+
+    const weatherFactor = this.weather === 'rainy' ? 0.78 : 1.0;
+    const themeBonus = this.getActiveWorldThemes().length * 3;
+    const desiredGuests = Math.min(
+      maxCap,
+      Math.round((7 + connectedRides * 7 + connectedShops * 3 + themeBonus) * feeFactor * weatherFactor)
+    );
+
+    if (this.guests.length >= desiredGuests) return;
+
+    const boost = this.activeCampaign?.spawnBoost ?? 1;
+    this.spawnTimer -= dt * boost;
+    if (this.spawnTimer <= 0) {
+      this.spawnGuest(false, false);
+      const baseInterval = Math.max(1.4, 4.6 - connectedRides * 0.45 - connectedShops * 0.2);
+      this.spawnTimer = baseInterval * (0.75 + Math.random() * 0.5);
+    }
+  }
+
+  private spawnGuest(silent: boolean, isVip: boolean): Guest | null {
+    if (!this.grid.isWalkable(ENTRANCE_GATE_TILE.x, ENTRANCE_GATE_TILE.y, false)) return null;
+
+    const id = `g_${this.guestIdCounter++}`;
+    const guest: Guest = {
+      id,
+      name: isVip
+        ? VIP_NAMES[Math.floor(Math.random() * VIP_NAMES.length)]
+        : GUEST_NAMES[Math.floor(Math.random() * GUEST_NAMES.length)],
+      isVip,
+      hasUmbrella: isVip,
+      umbrellaColor: isVip
+        ? '#f5c542'
+        : UMBRELLA_COLORS[Math.floor(Math.random() * UMBRELLA_COLORS.length)],
+      x: ENTRANCE_GATE_TILE.x + 0.5 + (Math.random() - 0.5) * 0.16,
+      y: ENTRANCE_GATE_TILE.y + 0.5,
+      path: [],
+      pathIndex: 0,
+      state: 'entering',
+      targetBuildingId: null,
+      useTimer: 0,
+      waitTimer: 0,
+      queueWaitTime: 0,
+      hasTrash: false,
+      trashTimer: 0,
+      happiness: isVip ? 75 : 74 + Math.random() * 14,
+      hunger: 18 + Math.random() * 28,
+      energy: 80 + Math.random() * 18,
+      fun: 42 + Math.random() * 20,
+      mood: isVip ? 'vip' : null,
+      moodTimer: isVip ? 4.5 : 0,
+      shirtColor: isVip ? '#6b3fa0' : SHIRT_COLORS[Math.floor(Math.random() * SHIRT_COLORS.length)],
+      hairColor: HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)],
+      skinColor: SKIN_COLORS[Math.floor(Math.random() * SKIN_COLORS.length)],
+      facing: 1,
+      walkPhase: Math.random() * Math.PI * 2,
+      speed: isVip ? 1.85 : 1.55 + Math.random() * 0.45,
+      ridesTaken: 0,
+      recentBuildings: [],
+      timeInPark: 0,
+      maxTimeInPark: isVip ? 42 : 95 + Math.random() * 70,
+    };
+
+    this.guests.push(guest);
+
+    if (this.admissionFee > 0) {
+      this.money += this.admissionFee;
+      this.todayIncome += this.admissionFee;
+      this.totalEarned += this.admissionFee;
+      if (!silent) {
+        this.addFloatingText(
+          ENTRANCE_GATE_TILE.x + 0.5,
+          ENTRANCE_GATE_TILE.y - 0.1,
+          `+฿${this.admissionFee}`,
+          '#9cf7a8'
+        );
+        this.events.onEarnMoney?.(this.admissionFee, 'ค่าเข้าชม');
+      }
+    }
+
+    return guest;
+  }
+
+  private updateGuest(g: Guest, dt: number): boolean {
+    g.timeInPark += dt;
+
+    g.hunger = Math.min(100, g.hunger + dt * 1.15);
+    g.energy = Math.max(0, g.energy - dt * 0.52);
+    g.fun = Math.max(0, g.fun - dt * (g.state === 'queuing' ? 0.85 : 0.58));
+
+    if (g.hasTrash && g.state !== 'using_building') {
+      g.trashTimer -= dt;
+      if (g.trashTimer <= 0) this.handleGuestTrash(g);
+    }
+
+    const wetInRain = this.weather === 'rainy' && !g.hasUmbrella && g.state !== 'using_building';
+
+    if (g.moodTimer > 0) {
+      g.moodTimer -= dt;
+      if (g.moodTimer <= 0) g.mood = null;
+    } else {
+      const nearbyLitter = this.countLitterNear(g.x, g.y, 2.2);
+      if (g.isVip && Math.random() < 0.08) {
+        this.setGuestMood(g, 'vip', 2.8);
+      } else if (wetInRain) {
+        this.setGuestMood(g, 'rain', 2.6);
+      } else if (nearbyLitter >= 1) {
+        this.setGuestMood(g, 'dirty', 2.8);
+      } else if (g.hunger > 70) {
+        this.setGuestMood(g, 'hungry', 3.0);
+      } else if (g.energy < 25) {
+        this.setGuestMood(g, 'tired', 2.8);
+      } else if (g.fun < 28) {
+        this.setGuestMood(g, 'bored', 2.8);
+      }
+    }
+
+    const beautyBonus = this.getLocalSceneryBonus(g.x, g.y);
+    const nightLightBonus = this.isNight() ? this.getLocalLightBonus(g.x, g.y) : 0;
+    const litterPenalty = this.countLitterNear(g.x, g.y, 2.8) * 11;
+    const rainPenalty = wetInRain ? 14 : 0;
+
+    const targetHappiness = Math.max(
+      8,
+      Math.min(
+        100,
+        36 +
+          g.fun * 0.4 +
+          g.energy * 0.22 -
+          g.hunger * 0.34 +
+          beautyBonus +
+          nightLightBonus -
+          litterPenalty -
+          rainPenalty
+      )
+    );
+    g.happiness += (targetHappiness - g.happiness) * Math.min(1, dt * 0.45);
+
+    if (g.state === 'using_building') {
+      g.useTimer -= dt;
+      if (g.useTimer <= 0) this.finishUsingBuilding(g);
+      return false;
+    }
+
+    if (g.state === 'queuing') {
+      return this.updateQueuingGuest(g, dt);
+    }
+
+    if (g.pathIndex < g.path.length) {
+      const nextTile = g.path[g.pathIndex];
+      if (!this.grid.isWalkable(nextTile.x, nextTile.y, false)) {
+        g.path = [];
+        g.pathIndex = 0;
+        if (g.state === 'walking_to_target') {
+          g.targetBuildingId = null;
+          g.state = 'wandering';
+        }
+        return false;
+      }
+
+      const tx = nextTile.x + 0.5;
+      const ty = nextTile.y + 0.5;
+      const dx = tx - g.x;
+      const dy = ty - g.y;
+      const dist = Math.hypot(dx, dy);
+      const step = g.speed * dt;
+
+      if (Math.abs(dx) > 0.01) g.facing = dx >= 0 ? 1 : -1;
+      g.walkPhase += dt * 11;
+
+      if (dist <= step) {
+        g.x = tx;
+        g.y = ty;
+        g.pathIndex++;
+      } else {
+        g.x += (dx / dist) * step;
+        g.y += (dy / dist) * step;
+      }
+      return false;
+    }
+
+    if (g.state === 'leaving') {
+      const gx = Math.floor(g.x);
+      const gy = Math.floor(g.y);
+      if ((gx === ENTRANCE_GATE_TILE.x && gy === ENTRANCE_GATE_TILE.y) || !this.isTileReachable(gx, gy, false)) {
+        return true;
+      }
+      const pathHome = findPath(this.grid, { x: gx, y: gy }, ENTRANCE_GATE_TILE, false);
+      if (pathHome && pathHome.length > 0) {
+        g.path = pathHome;
+        g.pathIndex = 0;
+      } else {
+        return true;
+      }
+      return false;
+    }
+
+    if (g.state === 'walking_to_target' && g.targetBuildingId) {
+      const b = this.grid.buildings.get(g.targetBuildingId);
+      if (b && !b.broken) {
+        const def = CATALOG[b.type];
+        const effectiveBase = this.hasThemeSynergy(b) ? def.ticketPrice * 1.2 : def.ticketPrice;
+        if (def.ticketPrice > 0 && b.price > effectiveBase * 1.85 && Math.random() < 0.7) {
+          this.setGuestMood(g, 'expensive', 3.0);
+          g.happiness = Math.max(10, g.happiness - 8);
+          g.targetBuildingId = null;
+          g.state = 'wandering';
+          return false;
+        }
+
+        const qInfo = def.category === 'ride' ? this.rideQueues.get(b.id) : undefined;
+        if (qInfo && qInfo.queueTiles.length > 0 && qInfo.entryPathTiles.length > 0) {
+          const maxQueueCap = Math.max(2, qInfo.queueTiles.length * 2);
+          if (b.queueGuestIds.length < maxQueueCap) {
+            b.queueGuestIds.push(g.id);
+            g.state = 'queuing';
+            g.queueWaitTime = 0;
+            g.path = [];
+            g.pathIndex = 0;
+            return false;
+          }
+        } else if (b.occupants.length < def.capacity) {
+          b.occupants.push(g.id);
+          g.state = 'using_building';
+          g.useTimer = def.duration;
+          return false;
+        }
+      }
+      g.targetBuildingId = null;
+      g.state = 'wandering';
+    }
+
+    if (g.waitTimer > 0) {
+      g.waitTimer -= dt;
+      return false;
+    }
+
+    if (g.timeInPark >= g.maxTimeInPark || (!g.isVip && g.ridesTaken >= 5 && g.energy < 22)) {
+      this.sendGuestToExit(g);
+      return false;
+    }
+
+    this.chooseNextActivity(g);
+    return false;
+  }
+
+  private updateQueuingGuest(g: Guest, dt: number): boolean {
+    g.queueWaitTime += dt;
+    const b = g.targetBuildingId ? this.grid.buildings.get(g.targetBuildingId) : null;
+    const info = b ? this.rideQueues.get(b.id) : undefined;
+
+    if (!b || b.broken || !info || info.queueTiles.length === 0) {
+      this.removeGuestFromAnyQueue(g.id);
+      g.targetBuildingId = null;
+      g.state = 'wandering';
+      g.path = [];
+      g.pathIndex = 0;
+      return false;
+    }
+
+    const slotIndex = b.queueGuestIds.indexOf(g.id);
+    if (slotIndex === -1) {
+      g.targetBuildingId = null;
+      g.state = 'wandering';
+      return false;
+    }
+
+    if (g.queueWaitTime > 38 && g.fun < 40) {
+      b.queueGuestIds.splice(slotIndex, 1);
+      this.setGuestMood(g, 'bored', 3.0);
+      g.targetBuildingId = null;
+      g.state = 'wandering';
+      const exitPath = info.entryPathTiles[0] ?? ENTRANCE_GATE_TILE;
+      const p = findPath(this.grid, { x: Math.floor(g.x), y: Math.floor(g.y) }, exitPath, true);
+      g.path = p ?? [];
+      g.pathIndex = 0;
+      return false;
+    }
+
+    const tileIdx = Math.min(info.queueTiles.length - 1, Math.floor(slotIndex / 2));
+    const subSlot = slotIndex % 2;
+    const targetTile = info.queueTiles[tileIdx];
+    const gx = Math.floor(g.x);
+    const gy = Math.floor(g.y);
+
+    if (gx !== targetTile.x || gy !== targetTile.y) {
+      if (g.pathIndex >= g.path.length) {
+        const qPath = findPath(this.grid, { x: gx, y: gy }, targetTile, true);
+        if (qPath && qPath.length > 0) {
+          g.path = qPath;
+          g.pathIndex = 0;
+        }
+      }
+    }
+
+    const destX =
+      g.pathIndex < g.path.length
+        ? g.path[g.pathIndex].x + 0.5
+        : targetTile.x + 0.5 + (subSlot === 0 ? -0.14 : 0.14);
+    const destY =
+      g.pathIndex < g.path.length
+        ? g.path[g.pathIndex].y + 0.5
+        : targetTile.y + 0.5 + (subSlot === 0 ? -0.08 : 0.1);
+
+    const dx = destX - g.x;
+    const dy = destY - g.y;
+    const dist = Math.hypot(dx, dy);
+    const step = g.speed * 0.9 * dt;
+
+    if (dist > 0.03) {
+      if (Math.abs(dx) > 0.01) g.facing = dx >= 0 ? 1 : -1;
+      g.walkPhase += dt * 9;
+      if (dist <= step) {
+        g.x = destX;
+        g.y = destY;
+        if (g.pathIndex < g.path.length) g.pathIndex++;
+      } else {
+        g.x += (dx / dist) * step;
+        g.y += (dy / dist) * step;
+      }
+    }
+    return false;
+  }
+
+  private handleGuestTrash(g: Guest): void {
+    g.hasTrash = false;
+    const gx = Math.floor(g.x);
+    const gy = Math.floor(g.y);
+
+    for (const b of this.grid.buildings.values()) {
+      if (b.type !== 'trash') continue;
+      const dist = Math.hypot(b.x + 0.5 - g.x, b.y + 0.5 - g.y);
+      if (dist <= CATALOG.trash.cleanRadius) {
+        g.happiness = Math.min(100, g.happiness + 3);
+        return;
+      }
+    }
+
+    if (this.grid.isWalkable(gx, gy, true) && this.litter.length < MAX_LITTER) {
+      const existingOnTile = this.litter.filter((l) => l.x === gx && l.y === gy).length;
+      if (existingOnTile < 2) {
+        this.litter.push({
+          id: `l_${this.litterIdCounter++}`,
+          x: gx,
+          y: gy,
+          offsetX: (Math.random() - 0.5) * 0.4,
+          offsetY: (Math.random() - 0.5) * 0.35,
+          variant: Math.floor(Math.random() * 3) as 0 | 1 | 2,
+        });
+      }
+    }
+  }
+
+  private chooseNextActivity(g: Guest): void {
+    const start: GridPoint = { x: Math.floor(g.x), y: Math.floor(g.y) };
+    if (!this.grid.isWalkable(start.x, start.y, false)) {
+      const nearest = findNearestReachableTile(this.grid, this.reachablePaths, g.x, g.y);
+      if (nearest) {
+        g.x = nearest.x + 0.5;
+        g.y = nearest.y + 0.5;
+      } else {
+        this.sendGuestToExit(g);
+        return;
+      }
+    }
+
+    const candidates: Array<{ b: BuildingInstance; score: number; targets: GridPoint[] }> = [];
+
+    for (const b of this.grid.buildings.values()) {
+      const def = CATALOG[b.type];
+      if (def.capacity <= 0 || def.duration <= 0) continue;
+      if (b.broken) continue;
+
+      // Skip umbrella shop if already holding umbrella or sunny
+      if (def.sellsUmbrella && (g.hasUmbrella || this.weather !== 'rainy')) continue;
+
+      let targets: GridPoint[] = [];
+      if (def.category === 'ride') {
+        const qInfo = this.rideQueues.get(b.id);
+        if (qInfo && qInfo.queueTiles.length > 0 && qInfo.entryPathTiles.length > 0) {
+          const maxQueueCap = Math.max(2, qInfo.queueTiles.length * 2);
+          if (b.queueGuestIds.length >= maxQueueCap) continue;
+          targets = qInfo.entryPathTiles;
+        } else {
+          if (b.occupants.length >= def.capacity) continue;
+          targets = this.grid.getAdjacentPathTiles(b).filter((p) => this.isTileReachable(p.x, p.y, false));
+        }
+      } else {
+        if (b.occupants.length >= def.capacity) continue;
+        targets = this.grid.getAdjacentPathTiles(b).filter((p) => this.isTileReachable(p.x, p.y, false));
+      }
+
+      if (targets.length === 0) continue;
+
+      const synergy = this.hasThemeSynergy(b);
+      let priceMult = 1;
+      if (def.ticketPrice > 0) {
+        const effBase = synergy ? def.ticketPrice * 1.2 : def.ticketPrice;
+        const ratio = b.price / effBase;
+        if (ratio <= 0.8) priceMult = 1.25;
+        else if (ratio <= 1.25) priceMult = 1.0;
+        else if (ratio <= 1.65) priceMult = 0.55;
+        else priceMult = 0.18;
+      }
+
+      let score = 10 + Math.random() * 15;
+      if (def.sellsUmbrella && this.weather === 'rainy' && !g.hasUmbrella) {
+        score += 130; // Rush to buy an umbrella in rain!
+      } else if (def.category === 'shop') {
+        score += g.hunger > 42 ? g.hunger * 1.2 : 10;
+      } else if (def.type === 'bench' || def.type === 'thai_sala' || def.type === 'beach_umbrella') {
+        score += g.energy < 45 ? (100 - g.energy) * 1.1 : 3;
+      } else if (def.category === 'ride') {
+        score += 36 + def.funGain * 0.5 - g.hunger * 0.2;
+      }
+
+      // Rain strongly boosts indoor rides & shops!
+      if (this.weather === 'rainy') {
+        if (def.indoor) score += 28;
+        else if (!g.hasUmbrella) score *= 0.55;
+      }
+
+      if (synergy) score *= 1.22;
+      score *= priceMult;
+      if (g.recentBuildings.includes(b.id)) score *= 0.3;
+
+      const dist = Math.hypot(b.x + b.width * 0.5 - g.x, b.y + b.height * 0.5 - g.y);
+      score -= dist * 1.2;
+
+      candidates.push({ b, score, targets });
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+
+    for (let i = 0; i < Math.min(3, candidates.length); i++) {
+      const pick = candidates[i];
+      const path = findPathToAny(this.grid, start, pick.targets, false);
+      if (path !== null) {
+        g.targetBuildingId = pick.b.id;
+        g.path = path;
+        g.pathIndex = 0;
+        g.state = 'walking_to_target';
+        return;
+      }
+    }
+
+    const reachableList = Array.from(this.reachablePaths);
+    if (reachableList.length > 1) {
+      const randomKey = reachableList[Math.floor(Math.random() * reachableList.length)];
+      const pt = this.grid.keyToPoint(randomKey);
+      const path = findPath(this.grid, start, pt, false);
+      if (path && path.length > 0) {
+        g.path = path;
+        g.pathIndex = 0;
+        g.state = 'wandering';
+        g.waitTimer = 0.5 + Math.random() * 0.7;
+        if (candidates.length === 0 && g.timeInPark > 12) {
+          this.setGuestMood(g, 'bored', 3.0);
+        }
+        return;
+      }
+    }
+
+    g.waitTimer = 1.2;
+    if (g.timeInPark > 15) this.sendGuestToExit(g);
+  }
+
+  private finishUsingBuilding(g: Guest): void {
+    const b = g.targetBuildingId ? this.grid.buildings.get(g.targetBuildingId) : null;
+    if (b) {
+      const idx = b.occupants.indexOf(g.id);
+      if (idx !== -1) b.occupants.splice(idx, 1);
+
+      const def = CATALOG[b.type];
+      const synergyBonus = this.hasThemeSynergy(b) ? 8 : 0;
+
+      g.fun = Math.min(100, g.fun + def.funGain);
+      g.hunger = Math.max(0, Math.min(100, g.hunger + def.hungerDelta));
+      g.energy = Math.max(0, Math.min(100, g.energy + def.energyDelta));
+
+      const valueBonus = def.ticketPrice > 0 && b.price <= def.ticketPrice * 0.85 ? 6 : 0;
+      g.happiness = Math.min(100, g.happiness + (def.category === 'ride' ? 14 : 10) + valueBonus + synergyBonus);
+
+      if (def.sellsUmbrella) {
+        g.hasUmbrella = true;
+      } else if (def.category === 'ride') {
+        g.ridesTaken += 1;
+      } else if (def.category === 'shop') {
+        g.hasTrash = true;
+        g.trashTimer = 2.8 + Math.random() * 3.8;
+      }
+
+      if (b.price > 0) {
+        this.money += b.price;
+        this.todayIncome += b.price;
+        this.totalEarned += b.price;
+        b.totalRevenue += b.price;
+        b.totalVisits += 1;
+        this.addFloatingText(b.x + b.width * 0.5, b.y + 0.1, `+฿${b.price}`, '#9cf7a8');
+        this.events.onEarnMoney?.(b.price, def.name);
+      } else {
+        b.totalVisits += 1;
+      }
+
+      this.setGuestMood(g, 'happy', 3.2);
+      g.recentBuildings.push(b.id);
+      if (g.recentBuildings.length > 3) g.recentBuildings.shift();
+
+      const adjPath = this.grid.getAdjacentPathTiles(b);
+      const qEntry = this.rideQueues.get(b.id)?.entryPathTiles ?? [];
+      const exitCandidates = adjPath.length > 0 ? adjPath : qEntry;
+      if (exitCandidates.length > 0) {
+        const exitTile = exitCandidates[Math.floor(Math.random() * exitCandidates.length)];
+        g.x = exitTile.x + 0.5;
+        g.y = exitTile.y + 0.5;
+      }
+    }
+
+    g.targetBuildingId = null;
+    g.state = 'wandering';
+    g.path = [];
+    g.pathIndex = 0;
+    g.waitTimer = 0.4 + Math.random() * 0.5;
+  }
+
+  private sendGuestToExit(g: Guest): void {
+    const start: GridPoint = { x: Math.floor(g.x), y: Math.floor(g.y) };
+    const path = findPath(this.grid, start, ENTRANCE_GATE_TILE, false);
+    g.state = 'leaving';
+    g.targetBuildingId = null;
+    g.path = path ?? [];
+    g.pathIndex = 0;
+  }
+
+  // ---- Staff AI ----
+
+  private updateStaff(s: StaffMember, dt: number): void {
+    const def = STAFF_CATALOG[s.type];
+
+    if (s.state === 'working') {
+      s.workTimer -= dt;
+      s.walkPhase += dt * 10;
+      if (s.workTimer <= 0) this.completeStaffJob(s);
+      return;
+    }
+
+    if (s.pathIndex < s.path.length) {
+      const nextTile = s.path[s.pathIndex];
+      if (!this.grid.isWalkable(nextTile.x, nextTile.y, true)) {
+        s.path = [];
+        s.pathIndex = 0;
+        s.state = 'patrolling';
+        s.targetId = null;
+        return;
+      }
+
+      const tx = nextTile.x + 0.5;
+      const ty = nextTile.y + 0.5;
+      const dx = tx - s.x;
+      const dy = ty - s.y;
+      const dist = Math.hypot(dx, dy);
+      const step = def.speed * dt;
+
+      if (Math.abs(dx) > 0.01) s.facing = dx >= 0 ? 1 : -1;
+      s.walkPhase += dt * 11;
+
+      if (dist <= step) {
+        s.x = tx;
+        s.y = ty;
+        s.pathIndex++;
+      } else {
+        s.x += (dx / dist) * step;
+        s.y += (dy / dist) * step;
+      }
+      return;
+    }
+
+    if (s.state === 'moving_to_job' && s.targetId) {
+      if (s.type === 'janitor') {
+        const item = this.litter.find((l) => l.id === s.targetId);
+        if (item) {
+          s.state = 'working';
+          s.workTimer = 1.3;
+          return;
+        }
+      } else if (s.type === 'mechanic') {
+        const ride = this.grid.buildings.get(s.targetId);
+        if (ride && (ride.broken || ride.condition < 85)) {
+          s.state = 'working';
+          s.workTimer = ride.broken ? 2.6 : 1.8;
+          return;
+        }
+      } else if (s.type === 'mascot') {
+        s.state = 'working';
+        s.workTimer = 2.0;
+        return;
+      }
+      s.targetId = null;
+      s.state = 'patrolling';
+    }
+
+    const start: GridPoint = { x: Math.floor(s.x), y: Math.floor(s.y) };
+    if (!this.grid.isWalkable(start.x, start.y, true)) {
+      const nearest = findNearestReachableTile(this.grid, this.reachableAll, s.x, s.y);
+      if (nearest) {
+        s.x = nearest.x + 0.5;
+        s.y = nearest.y + 0.5;
+      }
+      return;
+    }
+
+    if (s.type === 'janitor') {
+      const litterTarget = this.findNearestLitterForStaff(s);
+      if (litterTarget) {
+        const p = findPath(this.grid, start, { x: litterTarget.x, y: litterTarget.y }, true);
+        if (p !== null) {
+          s.targetId = litterTarget.id;
+          s.path = p;
+          s.pathIndex = 0;
+          s.state = 'moving_to_job';
+          return;
+        }
+      }
+    } else if (s.type === 'mechanic') {
+      const rideTarget = this.findRideNeedingMechanic(s);
+      if (rideTarget) {
+        const adj = this.grid.getAdjacentWalkableTiles(rideTarget);
+        const p = findPathToAny(this.grid, start, adj, true);
+        if (p !== null) {
+          s.targetId = rideTarget.id;
+          s.path = p;
+          s.pathIndex = 0;
+          s.state = 'moving_to_job';
+          return;
+        }
+      }
+    } else if (s.type === 'mascot') {
+      const guestTarget = this.findGuestForMascot(s);
+      if (guestTarget) {
+        const gx = Math.floor(guestTarget.x);
+        const gy = Math.floor(guestTarget.y);
+        if (this.grid.isWalkable(gx, gy, true)) {
+          const p = findPath(this.grid, start, { x: gx, y: gy }, true);
+          if (p !== null) {
+            s.targetId = guestTarget.id;
+            s.path = p;
+            s.pathIndex = 0;
+            s.state = 'moving_to_job';
+            return;
+          }
+        }
+      }
+    }
+
+    const patrolTiles: GridPoint[] = [];
+    if (s.patrolZone.length > 0) {
+      for (const k of s.patrolZone) {
+        if (this.reachableAll.has(k)) patrolTiles.push(this.grid.keyToPoint(k));
+      }
+    }
+    const pool =
+      patrolTiles.length > 0
+        ? patrolTiles
+        : Array.from(this.reachableAll).map((k) => this.grid.keyToPoint(k));
+
+    if (pool.length > 0) {
+      const goal = pool[Math.floor(Math.random() * pool.length)];
+      const p = findPath(this.grid, start, goal, true);
+      if (p && p.length > 0) {
+        s.path = p;
+        s.pathIndex = 0;
+        s.state = 'patrolling';
+      }
+    }
+  }
+
+  private completeStaffJob(s: StaffMember): void {
+    if (s.type === 'janitor' && s.targetId) {
+      const idx = this.litter.findIndex((l) => l.id === s.targetId);
+      if (idx !== -1) {
+        const item = this.litter.splice(idx, 1)[0];
+        s.jobsDone += 1;
+        this.addFloatingText(item.x + 0.5, item.y, '✨ สะอาดแล้ว!', '#a3f7d4');
+      }
+    } else if (s.type === 'mechanic' && s.targetId) {
+      const ride = this.grid.buildings.get(s.targetId);
+      if (ride) {
+        const wasBroken = ride.broken;
+        ride.condition = 100;
+        ride.broken = false;
+        s.jobsDone += 1;
+        this.addFloatingText(ride.x + ride.width * 0.5, ride.y, '🔧 ซ่อมเสร็จ!', '#aee3ff');
+        if (wasBroken) {
+          this.events.onToast?.(`🔧 ${s.name} ซ่อม "${CATALOG[ride.type].name}" เสร็จแล้ว!`, 'good');
+        }
+      }
+    } else if (s.type === 'mascot') {
+      let cheered = 0;
+      for (const g of this.guests) {
+        if (g.state === 'using_building') continue;
+        const d = Math.hypot(g.x - s.x, g.y - s.y);
+        if (d <= 2.6) {
+          g.happiness = Math.min(100, g.happiness + 18);
+          g.fun = Math.min(100, g.fun + 16);
+          if (g.state === 'queuing') g.queueWaitTime *= 0.35;
+          this.setGuestMood(g, 'happy', 3.0);
+          cheered++;
+        }
+      }
+      if (cheered > 0) {
+        s.jobsDone += 1;
+        this.addFloatingText(s.x, s.y - 0.5, '🎉 แฮปปี้!', '#ffe082');
+      }
+    }
+
+    s.targetId = null;
+    s.state = 'patrolling';
+    s.path = [];
+    s.pathIndex = 0;
+  }
+
+  private findNearestLitterForStaff(s: StaffMember): LitterItem | null {
+    let best: LitterItem | null = null;
+    let bestDist = Infinity;
+    for (const l of this.litter) {
+      if (!this.isCoordInPatrol(s, l.x, l.y)) continue;
+      const d = Math.hypot(l.x + 0.5 - s.x, l.y + 0.5 - s.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = l;
+      }
+    }
+    return best;
+  }
+
+  private findRideNeedingMechanic(s: StaffMember): BuildingInstance | null {
+    let bestBroken: BuildingInstance | null = null;
+    let bestBrokenDist = Infinity;
+    let bestWear: BuildingInstance | null = null;
+    let bestWearScore = Infinity;
+
+    for (const b of this.grid.buildings.values()) {
+      if (CATALOG[b.type].category !== 'ride') continue;
+      if (!this.isBuildingInPatrol(s, b)) continue;
+      const adj = this.grid.getAdjacentWalkableTiles(b);
+      if (adj.length === 0) continue;
+
+      const d = Math.hypot(b.x + b.width * 0.5 - s.x, b.y + b.height * 0.5 - s.y);
+      if (b.broken) {
+        if (d < bestBrokenDist) {
+          bestBrokenDist = d;
+          bestBroken = b;
+        }
+      } else if (b.condition < 68) {
+        const score = b.condition + d * 2;
+        if (score < bestWearScore) {
+          bestWearScore = score;
+          bestWear = b;
+        }
+      }
+    }
+    return bestBroken ?? bestWear;
+  }
+
+  private findGuestForMascot(s: StaffMember): Guest | null {
+    let bestQueued: Guest | null = null;
+    let bestQueuedDist = Infinity;
+    let bestAny: Guest | null = null;
+    let bestAnyDist = Infinity;
+
+    for (const g of this.guests) {
+      if (g.state === 'using_building' || g.state === 'leaving') continue;
+      const gx = Math.floor(g.x);
+      const gy = Math.floor(g.y);
+      if (!this.isCoordInPatrol(s, gx, gy)) continue;
+
+      const d = Math.hypot(g.x - s.x, g.y - s.y);
+      if (g.state === 'queuing' && d < bestQueuedDist) {
+        bestQueuedDist = d;
+        bestQueued = g;
+      } else if (g.happiness < 82 && d < bestAnyDist) {
+        bestAnyDist = d;
+        bestAny = g;
+      }
+    }
+    return bestQueued ?? bestAny;
+  }
+
+  // ---- Stats & Environment Helpers ----
+
+  isNight(): boolean {
+    return this.timeOfDay >= 0.68 && this.timeOfDay <= 0.94;
+  }
+
+  private setGuestMood(g: Guest, mood: MoodIcon, duration: number): void {
+    g.mood = mood;
+    g.moodTimer = duration;
+  }
+
+  private countLitterNear(gx: number, gy: number, radius: number): number {
+    let count = 0;
+    for (const l of this.litter) {
+      if (Math.hypot(l.x + 0.5 - gx, l.y + 0.5 - gy) <= radius) count++;
+    }
+    return count;
+  }
+
+  private getLocalSceneryBonus(gx: number, gy: number): number {
+    let bonus = 0;
+    for (const b of this.grid.buildings.values()) {
+      const def = CATALOG[b.type];
+      if (def.beautyScore <= 0 && def.cleanRadius <= 0) continue;
+      const cx = b.x + b.width * 0.5;
+      const cy = b.y + b.height * 0.5;
+      const d = Math.hypot(cx - gx, cy - gy);
+      if (def.beautyRadius > 0 && d <= def.beautyRadius) bonus += def.beautyScore * 0.45;
+      if (def.cleanRadius > 0 && d <= def.cleanRadius) bonus += 3;
+    }
+    return Math.min(22, bonus);
+  }
+
+  private getLocalLightBonus(gx: number, gy: number): number {
+    for (const b of this.grid.buildings.values()) {
+      const lr = CATALOG[b.type].lightRadius ?? 0;
+      if (lr <= 0 || b.broken) continue;
+      const d = Math.hypot(b.x + b.width * 0.5 - gx, b.y + b.height * 0.5 - gy);
+      if (d <= lr) return 7;
+    }
+    return -4; // dark unlit path feels slightly less cozy
+  }
+
+  calculateBuildingUpkeep(): number {
+    let sum = 0;
+    for (const b of this.grid.buildings.values()) sum += CATALOG[b.type].upkeep;
+    return sum;
+  }
+
+  calculateStaffWages(): number {
+    let sum = 0;
+    for (const s of this.staff) sum += STAFF_CATALOG[s.type].wage;
+    return sum;
+  }
+
+  calculateLoanInterest(): number {
+    return this.loanBalance > 0 ? Math.ceil(this.loanBalance * LOAN_INTEREST_RATE) : 0;
+  }
+
+  calculateCleanliness(): number {
+    return Math.max(0, Math.min(100, Math.round(100 - this.litter.length * 6)));
+  }
+
+  calculateSatisfaction(): number {
+    let sceneryCount = 0;
+    let brokenCount = 0;
+    for (const b of this.grid.buildings.values()) {
+      const def = CATALOG[b.type];
+      if (def.beautyScore > 0 && b.type !== 'entrance') sceneryCount++;
+      if (b.broken) brokenCount++;
+    }
+
+    const baseAvg =
+      this.guests.length > 0
+        ? this.guests.reduce((acc, g) => acc + g.happiness, 0) / this.guests.length
+        : 78;
+
+    const cleanFactor = (100 - this.calculateCleanliness()) * 0.3;
+    const brokenPenalty = brokenCount * 10;
+    const sceneryBonus = Math.min(10, sceneryCount * 1.1);
+    return Math.round(Math.max(0, Math.min(100, baseAvg + sceneryBonus - cleanFactor - brokenPenalty)));
+  }
+
+  getStats(): ParkStats {
+    let brokenRidesCount = 0;
+    let synergyBuildingsCount = 0;
+    for (const b of this.grid.buildings.values()) {
+      if (b.broken) brokenRidesCount++;
+      if (this.hasThemeSynergy(b)) synergyBuildingsCount++;
+    }
+
+    const buildingUpkeep = this.calculateBuildingUpkeep();
+    const staffWages = this.calculateStaffWages();
+    const loanInterest = this.calculateLoanInterest();
+    const { stars, score } = this.calculateStarRating();
+    if (stars > this.highestStarsReached) {
+      this.highestStarsReached = stars;
+    }
+
+    const unclaimedQuestsCount = this.getQuests().filter((q) => q.completed && !q.claimed).length;
+
+    return {
+      money: this.isAdmin ? 999999999 : this.money,
+      isAdmin: this.isAdmin,
+      loanBalance: this.loanBalance,
+      admissionFee: this.admissionFee,
+      day: this.day,
+      timeOfDay: this.timeOfDay,
+      isNight: this.isNight(),
+      weather: this.weather,
+      upkeepProgress: Math.min(1, this.upkeepTimer / DAY_CYCLE_SECONDS),
+      upkeepPerCycle: buildingUpkeep + staffWages + loanInterest,
+      staffWagesPerCycle: staffWages,
+      loanInterestPerCycle: loanInterest,
+      guestCount: this.guests.length,
+      vipActive: this.guests.some((g) => g.isVip),
+      vipReviewsPassed: this.vipReviewsPassed,
+      staffCount: this.staff.length,
+      litterCount: this.litter.length,
+      brokenRidesCount,
+      cleanliness: this.calculateCleanliness(),
+      satisfaction: this.calculateSatisfaction(),
+      starRating: stars,
+      starScore: score,
+      activeThemesCount: this.getActiveWorldThemes().length,
+      synergyBuildingsCount,
+      unclaimedQuestsCount,
+      activeCampaign: this.activeCampaign ? { ...this.activeCampaign } : null,
+      todayIncome: this.todayIncome,
+      todayExpenses: this.todayExpenses,
+      totalEarned: this.totalEarned,
+      totalUpkeepPaid: this.totalUpkeepPaid,
+      connectedToEntrance: this.reachablePaths.size >= 2,
+    };
+  }
+
+  addFloatingText(x: number, y: number, text: string, color: string): void {
+    this.floatingTexts.push({
+      id: `ft_${this.floatIdCounter++}`,
+      x,
+      y,
+      text,
+      color,
+      life: 0,
+      maxLife: 1.45,
+    });
+  }
+
+  // ---- Save / Load v3 (Backwards compatible with v1 & v2) ----
+
+  exportSaveData(): SaveData {
+    return {
+      version: 3,
+      money: this.money,
+      loanBalance: this.loanBalance,
+      admissionFee: this.admissionFee,
+      day: this.day,
+      timeOfDay: this.timeOfDay,
+      weather: this.weather,
+      upkeepTimer: this.upkeepTimer,
+      totalEarned: this.totalEarned,
+      totalUpkeepPaid: this.totalUpkeepPaid,
+      vipReviewsPassed: this.vipReviewsPassed,
+      unlockedPlots: Array.from(this.grid.unlockedPlots),
+      claimedQuests: Array.from(this.claimedQuests),
+      financeHistory: this.financeHistory.map((f) => ({ ...f })),
+      buildings: Array.from(this.grid.buildings.values()).map((b) => ({
+        id: b.id,
+        type: b.type,
+        x: b.x,
+        y: b.y,
+        rotation: b.rotation,
+        price: b.price,
+        condition: b.condition,
+        broken: b.broken,
+        totalRevenue: b.totalRevenue,
+        totalVisits: b.totalVisits,
+      })),
+      staff: this.staff.map((s) => ({
+        id: s.id,
+        type: s.type,
+        name: s.name,
+        x: s.x,
+        y: s.y,
+        patrolZone: [...s.patrolZone],
+        jobsDone: s.jobsDone,
+      })),
+      litter: this.litter.map((l) => ({ ...l })),
+    };
+  }
+
+  importSaveData(data: SaveData): boolean {
+    if (!data || (data.version !== 1 && data.version !== 2 && data.version !== 3) || !Array.isArray(data.buildings)) {
+      return false;
+    }
+
+    const legacyShiftX = data.version < 3 ? 4 : 0;
+
+    this.grid.clear();
+    this.guests.length = 0;
+    this.staff.length = 0;
+    this.litter.length = 0;
+    this.floatingTexts.length = 0;
+    this.fireworks.length = 0;
+    this.claimedQuests.clear();
+
+    this.money = typeof data.money === 'number' ? data.money : STARTING_MONEY;
+    this.loanBalance = typeof data.loanBalance === 'number' ? data.loanBalance : 0;
+    this.admissionFee = typeof data.admissionFee === 'number' ? data.admissionFee : 15;
+    this.day = typeof data.day === 'number' ? data.day : 1;
+    this.timeOfDay = typeof data.timeOfDay === 'number' ? data.timeOfDay : 0.15;
+    this.weather = data.weather === 'rainy' ? 'rainy' : 'sunny';
+    this.upkeepTimer = typeof data.upkeepTimer === 'number' ? data.upkeepTimer : 0;
+    this.totalEarned = typeof data.totalEarned === 'number' ? data.totalEarned : 0;
+    this.totalUpkeepPaid = typeof data.totalUpkeepPaid === 'number' ? data.totalUpkeepPaid : 0;
+    this.vipReviewsPassed = typeof data.vipReviewsPassed === 'number' ? data.vipReviewsPassed : 0;
+    this.todayIncome = 0;
+    this.todayExpenses = 0;
+    this.financeHistory = Array.isArray(data.financeHistory) ? data.financeHistory.map((f) => ({ ...f })) : [];
+    this.activeCampaign = null;
+
+    if (Array.isArray(data.unlockedPlots)) {
+      for (const pid of data.unlockedPlots) this.grid.unlockPlot(pid);
+    }
+    if (Array.isArray(data.claimedQuests)) {
+      for (const qid of data.claimedQuests) this.claimedQuests.add(qid);
+    }
+
+    let hasEntrance = false;
+    for (const item of data.buildings) {
+      if (!CATALOG[item.type]) continue;
+      if (item.type === 'entrance') hasEntrance = true;
+      const bx = item.x + legacyShiftX;
+      const by = item.y;
+      // Ensure plot is unlocked if loading a legacy save extending past central plot
+      const locked = this.grid.getLockedPlotAt(bx, by);
+      if (locked) this.grid.unlockPlot(locked);
+
+      this.grid.placeBuilding(item.type, bx, by, {
+        rotation: item.rotation ?? 0,
+        forcedId: item.id,
+        price: item.price,
+        condition: item.condition ?? 100,
+        broken: item.broken ?? false,
+        totalRevenue: item.totalRevenue ?? 0,
+        totalVisits: item.totalVisits ?? 0,
+      });
+    }
+
+    if (!hasEntrance) {
+      this.grid.placeBuilding('entrance', ENTRANCE_X, ENTRANCE_Y);
+    }
+
+    if (Array.isArray(data.staff)) {
+      for (const st of data.staff) {
+        if (!STAFF_CATALOG[st.type]) continue;
+        const match = /^s_(\d+)$/.exec(st.id);
+        if (match) {
+          const n = parseInt(match[1], 10);
+          if (n >= this.staffIdCounter) this.staffIdCounter = n + 1;
+        }
+        this.staff.push({
+          id: st.id,
+          type: st.type,
+          name: st.name,
+          x: st.x + legacyShiftX,
+          y: st.y,
+          path: [],
+          pathIndex: 0,
+          state: 'patrolling',
+          targetId: null,
+          workTimer: 0,
+          facing: 1,
+          walkPhase: 0,
+          patrolZone: data.version < 3 ? [] : Array.isArray(st.patrolZone) ? [...st.patrolZone] : [],
+          jobsDone: st.jobsDone ?? 0,
+        });
+      }
+    }
+
+    if (Array.isArray(data.litter)) {
+      for (const l of data.litter) {
+        this.litter.push({ ...l, x: l.x + legacyShiftX });
+      }
+    }
+
+    this.recomputeTopology();
+    this.highestStarsReached = Math.max(1, this.calculateStarRating().stars);
+    this.spawnTimer = 0.8;
+    this.events.onStaffChange?.();
+    this.events.onWorldChange?.();
+    return true;
+  }
+}

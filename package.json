@@ -1,0 +1,14 @@
+{
+  "name": "pixel-park-tycoon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "build": "tsc",
+    "preview": "node dev-server.mjs --no-watch"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
