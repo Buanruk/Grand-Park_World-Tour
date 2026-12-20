@@ -84,14 +84,23 @@ body,
 .hud-brand {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
+  gap: 6px;
+  padding: 3px 8px 3px 5px;
   background: linear-gradient(180deg, #e86258, #d1443c);
   color: #fff9eb;
   border: 2px solid var(--border-dark);
   font-weight: 700;
   font-size: 13px;
   box-shadow: inset 0 -2px 0 #9e2d27;
+}
+
+.brand-logo {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border: 1px solid #191624;
+  background: #2c3e6b;
 }
 
 .stat-pill {
@@ -1166,15 +1175,48 @@ body,
   gap: 10px;
 }
 
-.auth-brand {
-  text-align: center;
+.auth-logo-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, #2d4275, #1e2a4d);
+  border: 3px solid var(--border-dark);
+  box-shadow: inset 0 2px 0 #5b7bc2, inset 0 -3px 0 #131a30;
+}
+
+.auth-logo-img {
+  width: 52px;
+  height: 52px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  border: 2px solid #ffe169;
+  box-shadow: 2px 2px 0 #191624;
+}
+
+.auth-logo-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.auth-logo-main {
+  font-family: 'Silkscreen', 'IBM Plex Sans Thai', monospace;
   font-size: 18px;
   font-weight: 700;
-  padding: 8px;
-  background: linear-gradient(180deg, #e86258, #d1443c);
-  color: #fff9eb;
-  border: 2px solid var(--border-dark);
-  box-shadow: inset 0 -2px 0 #9e2d27;
+  color: #ffe169;
+  text-shadow: 2px 2px 0 #191624;
+  letter-spacing: 0.5px;
+}
+
+.auth-logo-sub {
+  font-family: 'Silkscreen', 'IBM Plex Sans Thai', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6ef5ff;
+  text-shadow: 1px 1px 0 #191624;
 }
 
 .auth-form {

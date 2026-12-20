@@ -14,6 +14,7 @@ import {
 } from './PixelArt.js';
 import { buildExtraWorldSprites } from './ExtraSprites.js';
 import { buildAllRideSprites } from './RideSprites.js';
+import { buildWorldRidesPack } from './WorldRidesPack.js';
 
 export const TILE_SIZE = 32;
 
@@ -33,9 +34,10 @@ export class SpriteAtlas {
     this.buildLitter();
     this.buildEntrance();
 
-    // 10 High-Craft World Rides + Medium/Large Coasters, Water Park & Extra Decor
+    // 35 High-Craft World & Water Rides + Extra Decor
     buildAllRideSprites(this.buildings);
     buildExtraWorldSprites(this.buildings);
+    buildWorldRidesPack(this.buildings);
 
     // 7 Shaded World Shops
     this.buildShavedIce();
