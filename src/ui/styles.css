@@ -973,9 +973,22 @@ body,
 
 .category-tabs::-webkit-scrollbar,
 .theme-tabs::-webkit-scrollbar,
-.tool-buttons::-webkit-scrollbar,
-.build-items::-webkit-scrollbar {
+.tool-buttons::-webkit-scrollbar {
   display: none;
+}
+
+.build-items::-webkit-scrollbar {
+  height: 8px;
+}
+
+.build-items::-webkit-scrollbar-track {
+  background: var(--bg-parchment);
+  border: 1px solid var(--border-dark);
+}
+
+.build-items::-webkit-scrollbar-thumb {
+  background: var(--border-mid);
+  border: 1px solid var(--border-dark);
 }
 
 .pixel-tab {
@@ -1017,7 +1030,9 @@ body,
   display: flex;
   gap: 7px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  padding-bottom: 5px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-mid) var(--bg-parchment);
   -webkit-overflow-scrolling: touch;
 }
 

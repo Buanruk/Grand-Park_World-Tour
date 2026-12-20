@@ -264,6 +264,18 @@ export class UIManager {
       this.btnTrayToggle.textContent = this.trayCollapsed ? '▲' : '▼';
     });
 
+    // Allow vertical mouse wheel to smoothly scroll the horizontal build tray on PC!
+    this.elBuildItems.addEventListener(
+      'wheel',
+      (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          this.elBuildItems.scrollLeft += e.deltaY;
+        }
+      },
+      { passive: false }
+    );
+
     this.elInfoClose.addEventListener('click', () => {
       this.engine.selectedBuildingId = null;
       this.updateSelectedBuilding(null);
