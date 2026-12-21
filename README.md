@@ -23,3 +23,4 @@
    - **มือถือ / แท็บเล็ต**: แตะ 1 นิ้ววาง/เลือก, ลาก 1 นิ้วแพน (โหมดเลือก), 2 นิ้วจีบซูม (Pinch-to-zoom), ปุ่มนิ้วโป้ง (`↻ หมุน`, `＋`, `－`, `⌖`) และปุ่มพับถาดสร้าง
 
 เปิดเบราว์เซอร์ไปที่ `https://buanruk.github.io/Grand-Park_World-Tour/`
+<img width="783" height="589" alt="image" src="https://github.com/user-attachments/assets/b8b95838-a9d7-4c9e-a5e2-3b12e4edbfa3" />
