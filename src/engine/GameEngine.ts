@@ -808,6 +808,11 @@ export class GameEngine {
       const res = this.sim.placeBuilding(this.tool.buildingType, tile.x, tile.y, this.tool.rotation);
       if (res.ok) {
         this.audio.playPlace();
+        // Auto-switch back to Pan/Select mode after placing Rides, Shops, or Decor to prevent accidental double-placement!
+        const isPathOrQueue = this.tool.buildingType === 'path' || this.tool.buildingType === 'queue';
+        if (!isPathOrQueue) {
+          this.setTool({ kind: 'select' });
+        }
         this.syncUI();
       } else if (!isDrag) {
         this.audio.playError();
@@ -1040,9 +1045,10 @@ export class GameEngine {
             this.hoverTile = tile;
             this.handlePrimaryAction(tile, true);
           } else if (this.touchMode === 'single_pending') {
-            if (moved > 10) {
-              if (this.tool.kind === 'select') this.touchMode = 'single_pan';
-              else this.hoverTile = this.screenToTile(pt.x, pt.y);
+            if (moved > 12) {
+              // Always allow 1-finger drag to pan cleanly when not painting continuous paths/queues!
+              this.touchMode = 'single_pan';
+              this.hoverTile = null;
             }
           } else if (this.touchMode === 'single_pan') {
             const dx = (pt.x - this.touchStartX) / this.camera.zoom;

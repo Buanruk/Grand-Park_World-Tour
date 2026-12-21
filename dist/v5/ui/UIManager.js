@@ -93,6 +93,7 @@ export class UIManager {
         this.btnSave = document.getElementById('btn-save');
         this.btnLoad = document.getElementById('btn-load');
         this.btnReset = document.getElementById('btn-reset');
+        this.btnPanMode = document.getElementById('btn-pan-mode');
         this.btnRotate = document.getElementById('btn-rotate');
         this.elRotateAngle = document.getElementById('rotate-angle-badge');
         this.btnZoomIn = document.getElementById('btn-zoom-in');
@@ -205,6 +206,10 @@ export class UIManager {
             }
         });
         // Thumb controls
+        this.btnPanMode.addEventListener('click', () => {
+            this.engine.audio.playClick();
+            this.engine.setTool({ kind: 'select' });
+        });
         this.btnRotate.addEventListener('click', () => this.engine.rotateCurrentTool());
         this.btnZoomIn.addEventListener('click', () => this.engine.zoomIn());
         this.btnZoomOut.addEventListener('click', () => this.engine.zoomOut());
@@ -891,6 +896,7 @@ export class UIManager {
     }
     updateToolUI(tool) {
         this.btnToolSelect.classList.toggle('active', tool.kind === 'select');
+        this.btnPanMode.classList.toggle('active', tool.kind === 'select');
         this.btnToolMove.classList.toggle('active', tool.kind === 'move');
         this.btnToolDelete.classList.toggle('active', tool.kind === 'delete');
         this.elBuildItems.querySelectorAll('.build-card').forEach((card) => {

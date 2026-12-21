@@ -125,6 +125,7 @@ export class UIManager {
   private btnLoad = document.getElementById('btn-load')!;
   private btnReset = document.getElementById('btn-reset')!;
 
+  private btnPanMode = document.getElementById('btn-pan-mode')!;
   private btnRotate = document.getElementById('btn-rotate')!;
   private elRotateAngle = document.getElementById('rotate-angle-badge')!;
   private btnZoomIn = document.getElementById('btn-zoom-in')!;
@@ -259,6 +260,10 @@ export class UIManager {
     });
 
     // Thumb controls
+    this.btnPanMode.addEventListener('click', () => {
+      this.engine.audio.playClick();
+      this.engine.setTool({ kind: 'select' });
+    });
     this.btnRotate.addEventListener('click', () => this.engine.rotateCurrentTool());
     this.btnZoomIn.addEventListener('click', () => this.engine.zoomIn());
     this.btnZoomOut.addEventListener('click', () => this.engine.zoomOut());
@@ -1019,6 +1024,7 @@ export class UIManager {
 
   updateToolUI(tool: ToolMode): void {
     this.btnToolSelect.classList.toggle('active', tool.kind === 'select');
+    this.btnPanMode.classList.toggle('active', tool.kind === 'select');
     this.btnToolMove.classList.toggle('active', tool.kind === 'move');
     this.btnToolDelete.classList.toggle('active', tool.kind === 'delete');
 

@@ -224,12 +224,19 @@ function buildWaterSlide(buildings: Map<string, HTMLCanvasElement[]>): void {
       const [c, ctx] = createCanvas(w, h);
       drawGroundShadow(ctx, w / 2, h - 9, w / 2 - 6, 8);
 
-      // Crystal turquoise splash pool at bottom
-      shadedBox(ctx, 5, h - 26, w - 10, 19, '#28b8e0', '#9ef7ff', '#165882');
-      // Animated splash foam rings!
+      // Crisp tiled water-park pool deck + stainless steel pool ladder!
+      shadedBox(ctx, 3, h - 28, w - 6, 22, '#e8eef5', '#ffffff', '#8fa0bd');
+      shadedBox(ctx, 6, h - 25, w - 12, 16, '#24b4e0', '#9ef7ff', '#14588a');
+      ditherRect(ctx, 8, h - 18, w - 16, 7, '#1b8ec4');
+      // Stainless steel pool ladder on right edge
+      px(ctx, w - 12, h - 27, 2, 10, '#dbe6f2');
+      px(ctx, w - 8, h - 27, 2, 10, '#dbe6f2');
+      px(ctx, w - 12, h - 23, 6, 1, '#ffffff');
+      px(ctx, w - 12, h - 20, 6, 1, '#ffffff');
+      // Animated white water splash & ripple rings!
       const spX = vertical ? w / 2 + 4 : w - 26;
       const spY = h - 17;
-      shadedSphere(ctx, spX, spY, 5 + (f % 3), '#ffffff', '#b5f7ff', '#32c8e8', '#ffffff');
+      shadedSphere(ctx, spX, spY, 6 + (f % 3), '#ffffff', '#b5f7ff', '#32c8e8', '#ffffff');
 
       // Wooden tropical slide tower on left
       const tx = vertical ? 10 : 12;
@@ -277,11 +284,18 @@ function buildWavePool(buildings: Map<string, HTMLCanvasElement[]>): void {
     const [c, ctx] = createCanvas(w, h);
     drawGroundShadow(ctx, w / 2, h - 8, 44, 10);
 
-    // Warm sandy beach & tiled pool deck
-    shadedBox(ctx, 3, 14, w - 6, h - 22, '#f0d499', '#fff4d4', '#a68249');
-    // Deep-to-shallow crystal turquoise wave pool
-    shadedBox(ctx, 9, 22, w - 18, h - 38, '#28a8e0', '#8cf0ff', '#164c82');
-    ditherRect(ctx, 11, 24, w - 22, 16, '#1d82bd');
+    // Crisp white-and-blue tiled Water Park Pool Deck + Pool Ladders + Beach Lounger!
+    shadedBox(ctx, 2, 12, w - 4, h - 20, '#e8eef5', '#ffffff', '#8fa0bd');
+    // Subtle tile grid on deck
+    for (let tx = 6; tx < w - 6; tx += 8) px(ctx, tx, 14, 1, h - 24, 'rgba(140, 160, 190, 0.35)');
+    // Layered shallow-to-deep crystal turquoise wave pool
+    shadedBox(ctx, 8, 22, w - 16, h - 36, '#22b2e6', '#a3f7ff', '#14528a');
+    ditherRect(ctx, 10, 24, w - 20, 18, '#177fc2');
+    // Stainless steel ladders on left & right pool walls
+    px(ctx, 7, 46, 4, 2, '#ffffff');
+    px(ctx, 7, 50, 4, 2, '#ffffff');
+    px(ctx, w - 11, 46, 4, 2, '#ffffff');
+    px(ctx, w - 11, 50, 4, 2, '#ffffff');
 
     // Animated rolling white-crested waves sweeping downward!
     const waveY1 = 28 + ((f * 7) % 44);

@@ -159,8 +159,17 @@ function buildFerrisWheel(buildings) {
             px(ctx, gx - 3, gy + 4, 7, 3, '#6ee7ff');
             px(ctx, gx - 2, gy + 4, 2, 1, '#ffffff');
         }
-        // Central illuminated star hub
-        shadedSphere(ctx, cx, cy, 7, '#ff9494', '#e04252', '#6e192e');
+        // Ornate 8-point Magenta Starburst Center Emblem (inspired by classic 16-bit theme park!)
+        for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4 + rotOffset;
+            for (let r = 6; r <= 20; r += 2) {
+                const sx = Math.round(cx + Math.cos(a) * r);
+                const sy = Math.round(cy + Math.sin(a) * r);
+                const w2 = r < 14 ? 4 : 2;
+                px(ctx, sx - Math.floor(w2 / 2), sy - Math.floor(w2 / 2), w2, w2, r % 4 === 0 ? '#d63384' : '#a61e69');
+            }
+        }
+        shadedSphere(ctx, cx, cy, 8, '#ff85c0', '#c22575', '#5c113d');
         pixelGlow(ctx, cx, cy, '#ffffff', '#ffe169', 2);
         frames.push(c);
     }
@@ -190,47 +199,46 @@ function buildCoaster(buildings) {
         for (let f = 0; f < 6; f++) {
             const [c, ctx] = createCanvas(w, h);
             drawGroundShadow(ctx, w / 2, h - 10, w / 2 - 8, 8);
-            // Timber trestle supports with cross-bracing
-            for (let i = 0; i < totalPts; i += 3) {
+            // Sweeping High-Arch 16-bit Blue Steel Roller Coaster Track + Vertical Steel Pillars!
+            for (let i = 0; i < totalPts; i += 2) {
                 const pt = trackPoints[i];
                 const colH = Math.max(4, h - 14 - pt.y);
-                px(ctx, pt.x - 2, pt.y + 2, 4, colH, INK);
-                px(ctx, pt.x - 1, pt.y + 2, 2, colH, '#9c663b');
-                px(ctx, pt.x - 1, pt.y + 2, 1, colH, '#c98e59');
+                px(ctx, pt.x - 1, pt.y + 3, 3, colH, INK);
+                px(ctx, pt.x, pt.y + 3, 1, colH, '#3668a8');
             }
-            // Station house with shaded roof & glowing doorway
+            // Station house with striped roof & glowing doorway
             const stX = vertical ? 14 : 30;
             const stY = h - 24;
             shadedBox(ctx, stX, stY, 36, 14, '#d99e66', '#ffe0b3', '#754624');
-            shadedBox(ctx, stX - 2, stY - 7, 40, 8, '#3d8bc9', '#8ce0ff', '#1f446e');
+            shadedBox(ctx, stX - 2, stY - 7, 40, 8, '#d93848', '#ff8590', '#6e192c');
             px(ctx, stX + 13, stY + 4, 10, 9, '#231a2e');
             pixelGlow(ctx, stX + 18, stY + 7, '#fff9cc', '#f5c542', 1);
-            // Banked Steel Track Rails (outer dark shadow + warm yellow spine + crimson top rail)
+            // Smooth Blue Steel Arch Track with Crossties & Specular Top Rail!
             for (let i = 0; i < totalPts; i++) {
                 const p1 = trackPoints[i];
                 const p2 = trackPoints[(i + 1) % totalPts];
-                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, INK, 5);
+                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, INK, 6);
             }
             for (let i = 0; i < totalPts; i++) {
                 const p1 = trackPoints[i];
                 const p2 = trackPoints[(i + 1) % totalPts];
-                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#f4b942', 3);
-                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#e84a5f', 1);
+                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#3d7cd4', 4);
+                pixelLine(ctx, p1.x, p1.y - 1, p2.x, p2.y - 1, '#8cd6ff', 1);
             }
-            // 3-Car detailed coaster train with headlight glow!
+            // Realistic 3-Car Coaster Train with rounded nose, wheels, seats & headlight!
             const headIdx = (f * 4) % totalPts;
-            const carPals = [
-                { b: '#e84a5f', hi: '#ff96a3', lo: '#7a1c30' },
-                { b: '#ff8c42', hi: '#ffc694', lo: '#8c3b16' },
-                { b: '#f5c542', hi: '#fff4ad', lo: '#8a5d14' },
-            ];
             for (let car = 2; car >= 0; car--) {
                 const pt = trackPoints[(headIdx - car + totalPts) % totalPts];
-                const pal = carPals[car];
-                shadedBox(ctx, pt.x - 5, pt.y - 7, 10, 8, pal.b, pal.hi, pal.lo);
-                px(ctx, pt.x - 3, pt.y - 5, 6, 2, '#fff5dc');
+                // Wheels on rail
+                px(ctx, pt.x - 4, pt.y - 1, 2, 2, '#191624');
+                px(ctx, pt.x + 2, pt.y - 1, 2, 2, '#191624');
+                // Sleek magenta-crimson coaster car body
+                shadedBox(ctx, pt.x - 6, pt.y - 8, 12, 7, car === 0 ? '#c92a6a' : '#e04252', '#ff85b3', '#5c1130');
+                // Seat cabin interior + safety lap bar
+                px(ctx, pt.x - 4, pt.y - 7, 8, 3, '#231c36');
+                px(ctx, pt.x - 3, pt.y - 6, 6, 1, '#dbe6f2');
                 if (car === 0)
-                    pixelGlow(ctx, pt.x + 3, pt.y - 4, '#ffffff', '#6ef5ff', 1);
+                    pixelGlow(ctx, pt.x + 5, pt.y - 5, '#ffffff', '#ffe169', 1);
             }
             frames.push(c);
         }

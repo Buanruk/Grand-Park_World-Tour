@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@500;700&family=Silkscreen:wght@400;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/ui/styles.css?v=4" />
+    <link rel="stylesheet" href="./src/ui/styles.css?v=5" />
   </head>
   <body>
     <div id="app">
@@ -235,6 +235,9 @@
 
       <!-- Thumb-Friendly Floating Camera & Rotate Controls -->
       <div id="thumb-controls" aria-label="ปุ่มควบคุมกล้องและหมุน">
+        <button id="btn-pan-mode" class="pixel-btn thumb-btn active" title="โหมดเลื่อนฉาก / เลือก (กันวางเบิ้ล)">
+          ✋
+        </button>
         <button id="btn-rotate" class="pixel-btn thumb-btn" title="หมุนสิ่งปลูกสร้าง (คีย์ R)">
           <span class="thumb-icon">↻</span>
           <span id="rotate-angle-badge" class="rotate-badge">0°</span>
@@ -283,11 +286,11 @@
           </div>
 
           <div class="tool-buttons">
-            <button id="tool-select" class="pixel-btn tool-btn active" title="เลือกดูข้อมูล (ESC)">
-              👆 เลือก
+            <button id="tool-select" class="pixel-btn tool-btn active" title="เลื่อนฉาก / เลือกดูข้อมูล (ESC)">
+              ✋ เลื่อน/เลือก
             </button>
             <button id="tool-move" class="pixel-btn tool-btn" title="ย้ายสิ่งปลูกสร้าง (M)">
-              ✋ ย้าย
+              📦 ย้าย
             </button>
             <button id="tool-delete" class="pixel-btn tool-btn danger-btn" title="ลบสิ่งปลูกสร้างคืนเงิน 50% (X)">
               🗑️ ลบ
@@ -302,6 +305,6 @@
       </footer>
     </div>
 
-    <script type="module" src="./dist/v4/main.js"></script>
+    <script type="module" src="./dist/v5/main.js"></script>
   </body>
 </html>

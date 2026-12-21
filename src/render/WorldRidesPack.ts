@@ -447,20 +447,45 @@ function buildSpaceRocket(b: Map<string, HTMLCanvasElement[]>): void {
   registerSymmetric(b, 'space_rocket', frames);
 }
 
-// 16. RODEO BULL (2x2, 4 frames)
+// 16. RODEO BULL (2x2, 4 frames — crisp 2D 8-bit inflatable ring + detailed brown bull with red saddle!)
 function buildRodeoBull(b: Map<string, HTMLCanvasElement[]>): void {
-  const w = TILE * 2, h = TILE * 2 + 10;
+  const w = TILE * 2, h = TILE * 2 + 12;
   const frames: HTMLCanvasElement[] = [];
+  const cx = 32;
   for (let f = 0; f < 4; f++) {
     const [c, ctx] = createCanvas(w, h);
-    // Wooden Wild West corral + cushioned arena
-    shadedBox(ctx, 4, 16, 56, 52, '#d9a46c', '#fae2b8', '#7a522c');
-    shadedSphere(ctx, 32, 44, 18, '#ffb885', '#e07a42', '#7a3418', '#5c2814');
-    // Bucking mechanical bull!
-    const tilt = f % 2 === 0 ? -2 : 2;
-    shadedBox(ctx, 24, 38 + tilt, 16, 10, '#593424', '#8f593e', '#26140e');
-    px(ctx, 38, 35 + tilt, 5, 3, '#fff6df'); // horns
-    px(ctx, 29, 35 + tilt, 6, 4, '#d93848'); // saddle
+    drawGroundShadow(ctx, cx, h - 10, 28, 9);
+
+    // Cushioned pale-sage circular inflatable ring (matching reference image!)
+    shadedSphere(ctx, cx, 48, 26, '#e6edd8', '#cfd9be', '#8c9982', '#5c6654');
+    shadedSphere(ctx, cx, 46, 20, '#d8e2c8', '#c3cfb2', '#9aa88c', '#7a876f');
+    // Front entry doorway notch in the inflatable ring
+    shadedBox(ctx, cx - 7, 63, 14, 9, '#b3bf9e', '#dce6cc', '#6e7a64', '#5c6654');
+
+    // Glossy Bright Red Hydraulic Center Pedestal
+    shadedBox(ctx, cx - 6, 44, 12, 11, '#e62e3d', '#ff8590', '#871422');
+    px(ctx, cx - 3, 46, 3, 5, '#ff9ea8');
+
+    // Detailed Rocking Mechanical Brown Bull with horns, eye, tail & bright red saddle!
+    const rockY = f === 1 ? -3 : f === 3 ? 2 : 0;
+    const by = 27 + rockY;
+    // Bull body
+    shadedBox(ctx, cx - 12, by, 24, 15, '#b85a32', '#e08252', '#6b2c18', '#471a0e');
+    // Subtle dither fur texture
+    ditherRect(ctx, cx - 10, by + 3, 20, 9, '#a34a26');
+    // Bull head & snout on left + dark horns + eye
+    shadedBox(ctx, cx - 20, by - 2, 10, 11, '#c46339', '#eb8d5e', '#75321a', '#471a0e');
+    shadedBox(ctx, cx - 22, by + 5, 6, 5, '#7a351c', '#a34e2e', '#3d160b'); // muzzle
+    px(ctx, cx - 17, by + 2, 2, 2, '#24120c'); // eye
+    px(ctx, cx - 19, by - 6, 2, 5, '#471a0e'); // left horn
+    px(ctx, cx - 15, by - 5, 2, 4, '#5c2414'); // right horn
+    // Swishing tail on right
+    px(ctx, cx + 12, by + 3, 3, 2, '#5c2414');
+    px(ctx, cx + 14, by + 5 + (f % 2), 2, 7, '#471a0e');
+    // Glossy Bright Red Saddle on top!
+    shadedBox(ctx, cx - 5, by - 1, 11, 7, '#e62236', '#ff8594', '#7a0f1e', '#590b16');
+    px(ctx, cx - 3, by + 1, 7, 2, '#ff6b7d');
+
     frames.push(c);
   }
   registerSymmetric(b, 'rodeo_bull', frames);

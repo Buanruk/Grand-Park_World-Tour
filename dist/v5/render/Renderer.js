@@ -416,6 +416,10 @@ export class ParkRenderer {
             ctx.filter = 'saturate(0.55) brightness(0.9)';
         ctx.drawImage(sprite, footX, drawY);
         ctx.restore();
+        // Render REAL VISIBLE RIDERS / SWIMMERS actively enjoying open-air rides, water parks & benches!
+        if (!b.broken && b.occupants.length > 0 && !isPickedForMove) {
+            this.drawRideRiders(sim, b, footX, drawY, sprite.width, sprite.height);
+        }
         if (b.id === selectedBuildingId) {
             ctx.strokeStyle = '#ffe169';
             ctx.lineWidth = 2;
@@ -488,6 +492,111 @@ export class ParkRenderer {
             ctx.font = 'bold 10px monospace';
             ctx.textAlign = 'center';
             ctx.fillText('!', cx, cy + 3);
+        }
+    }
+    drawRideRiders(sim, b, footX, drawY, sprW, sprH) {
+        const def = CATALOG[b.type];
+        // Skip enclosed indoor buildings (except carousel/thai_sala/beach_umbrella where riders are visible)
+        if (def.indoor && b.type !== 'carousel' && b.type !== 'thai_sala' && b.type !== 'bumper_cars') {
+            return;
+        }
+        const ctx = this.ctx;
+        const t = sim.simTime + b.animOffset;
+        const cx = footX + sprW / 2;
+        const cy = drawY + sprH * 0.56;
+        const drawMiniRider = (rx, ry, g, armsUp, inWater) => {
+            const ix = Math.round(rx);
+            const iy = Math.round(ry);
+            if (inWater) {
+                // Colorful swim ring + animated water splash!
+                ctx.fillStyle = '#191624';
+                ctx.fillRect(ix - 5, iy - 2, 10, 5);
+                ctx.fillStyle = g.shirtColor;
+                ctx.fillRect(ix - 4, iy - 1, 8, 3);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(ix - 6, iy + 1, 2, 1);
+                ctx.fillRect(ix + 5, iy + 1, 2, 1);
+            }
+            else {
+                // Torso
+                ctx.fillStyle = '#191624';
+                ctx.fillRect(ix - 3, iy - 5, 6, 5);
+                ctx.fillStyle = g.shirtColor;
+                ctx.fillRect(ix - 2, iy - 4, 4, 3);
+            }
+            // Head & Hair
+            ctx.fillStyle = '#191624';
+            ctx.fillRect(ix - 3, iy - 10, 6, 6);
+            ctx.fillStyle = g.skinColor;
+            ctx.fillRect(ix - 2, iy - 9, 4, 4);
+            ctx.fillStyle = g.hairColor;
+            ctx.fillRect(ix - 2, iy - 10, 4, 2);
+            // Raised excited hands!
+            if (armsUp) {
+                ctx.fillStyle = g.skinColor;
+                ctx.fillRect(ix - 4, iy - 9, 1, 4);
+                ctx.fillRect(ix + 3, iy - 9, 1, 4);
+            }
+        };
+        const maxVisible = Math.min(6, b.occupants.length);
+        for (let i = 0; i < maxVisible; i++) {
+            const g = sim.guests.find((x) => x.id === b.occupants[i]);
+            if (!g)
+                continue;
+            if (b.type === 'wave_pool' || b.type === 'onsen_spa') {
+                // Swimmers bobbing & paddling inside the pool!
+                const angle = (i / Math.max(1, maxVisible)) * Math.PI * 2 + t * 0.7;
+                const rx = cx + Math.cos(angle) * (sprW * 0.24);
+                const ry = drawY + sprH * 0.58 + Math.sin(angle * 1.4) * (sprH * 0.14);
+                drawMiniRider(rx, ry, g, false, true);
+            }
+            else if (b.type === 'lazy_river' || b.type === 'water_slide') {
+                const a = t * 1.6 + i * 1.4;
+                const rx = cx + Math.cos(a) * (sprW * 0.3);
+                const ry = drawY + sprH * 0.68 + Math.sin(a) * (sprH * 0.14);
+                drawMiniRider(rx, ry, g, b.type === 'water_slide', true);
+            }
+            else if (b.type === 'coaster' ||
+                b.type === 'dragon_coaster' ||
+                b.type === 'mega_coaster' ||
+                b.type === 'shinkansen' ||
+                b.type === 'aqua_coaster' ||
+                b.type === 'pyramid_coaster') {
+                // Riders zooming along coaster curve with hands raised!
+                const speed = b.type === 'shinkansen' || b.type === 'mega_coaster' ? 3.2 : 2.6;
+                const a = t * speed - i * 0.32;
+                const rx = cx + Math.cos(a) * (sprW * 0.35);
+                const ry = cy + Math.sin(a) * (sprH * 0.22);
+                drawMiniRider(rx, ry, g, true, false);
+            }
+            else if (b.type === 'rodeo_bull') {
+                // Rider perched right on the bucking bull's red saddle!
+                const rock = Math.sin(t * 10) * 2.5;
+                drawMiniRider(cx, drawY + 34 + rock, g, true, false);
+            }
+            else if (b.type === 'pirate_ship') {
+                // Swinging riders inside pirate ship hull!
+                const swing = Math.sin(t * 2.8) * 0.55;
+                const px0 = cx + Math.sin(swing) * 28 + (i - (maxVisible - 1) / 2) * 7;
+                const py0 = drawY + 18 + Math.cos(swing) * 28;
+                drawMiniRider(px0, py0, g, true, false);
+            }
+            else if (b.type === 'drop_tower') {
+                const dropPhase = (t * 0.9) % 1;
+                const gy = dropPhase < 0.7 ? drawY + sprH - 28 - dropPhase * 68 : drawY + sprH - 28;
+                drawMiniRider(cx + (i - (maxVisible - 1) / 2) * 7, gy, g, dropPhase >= 0.65, false);
+            }
+            else if (b.type === 'bench' || b.type === 'beach_umbrella' || b.type === 'thai_sala') {
+                // Guests sitting peacefully resting
+                drawMiniRider(cx + (i - (maxVisible - 1) / 2) * 9, drawY + sprH - 10, g, false, false);
+            }
+            else {
+                // Orbiting rides (carousel, teacups, swing_carousel, ferris, balloon, go_karts, etc.)
+                const a = t * 2.2 + (i / Math.max(1, maxVisible)) * Math.PI * 2;
+                const rx = cx + Math.cos(a) * (sprW * 0.26);
+                const ry = cy + Math.sin(a) * (sprH * 0.18);
+                drawMiniRider(rx, ry, g, b.type === 'swing_carousel' || b.type === 'space_rocket', false);
+            }
         }
     }
     drawGuest(g, isRaining, simTime) {
