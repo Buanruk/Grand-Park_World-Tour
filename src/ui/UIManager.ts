@@ -1036,6 +1036,10 @@ export class UIManager {
     let rot: number | null = null;
     if (tool.kind === 'build') rot = tool.rotation;
     else if (tool.kind === 'move' && tool.pickedBuildingId) rot = tool.rotation;
+    else if (this.engine.selectedBuildingId) {
+      const sb = this.engine.sim.grid.buildings.get(this.engine.selectedBuildingId);
+      if (sb && CATALOG[sb.type].rotatable) rot = sb.rotation;
+    }
 
     if (rot !== null) {
       this.elRotateAngle.textContent = `${rot * 90}°`;
@@ -1159,10 +1163,13 @@ export class UIManager {
     }
     rows.push(`</div>`);
 
-    if (def.movable || def.removable) {
+    if (def.rotatable || def.movable || def.removable) {
       rows.push(`<div class="info-actions">`);
-      if (def.movable) rows.push(`<button id="info-btn-move" class="pixel-btn sm-btn">✋ ย้าย/หมุน</button>`);
-      if (def.removable) {
+      if (def.rotatable && !this.engine.visitState) {
+        rows.push(`<button id="info-btn-rotate" class="pixel-btn sm-btn good-btn">🔄 หมุน (${b.rotation * 90}°)</button>`);
+      }
+      if (def.movable && !this.engine.visitState) rows.push(`<button id="info-btn-move" class="pixel-btn sm-btn">✋ ย้าย</button>`);
+      if (def.removable && !this.engine.visitState) {
         const refund = Math.floor(def.cost * 0.5);
         rows.push(`<button id="info-btn-del" class="pixel-btn sm-btn danger-btn">🗑️ ลบ (+฿${refund})</button>`);
       }
@@ -1176,6 +1183,7 @@ export class UIManager {
     document.getElementById('price-plus')?.addEventListener('click', () => this.engine.adjustBuildingPrice(b.id, 5));
     document.getElementById('info-btn-upgrade')?.addEventListener('click', () => this.engine.upgradeBuilding(b.id));
     document.getElementById('info-btn-repair')?.addEventListener('click', () => this.engine.emergencyRepair(b.id));
+    document.getElementById('info-btn-rotate')?.addEventListener('click', () => this.engine.rotatePlacedBuilding(b.id));
     document.getElementById('info-btn-move')?.addEventListener('click', () => this.engine.startMovingSelected(b.id));
     document.getElementById('info-btn-del')?.addEventListener('click', () => this.engine.deleteSelected(b.id));
   }

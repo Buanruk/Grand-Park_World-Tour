@@ -50,7 +50,7 @@ export class SpriteAtlas {
             return this.grassTiles[0];
         if (frames.length === 1)
             return frames[0];
-        const fps = type === 'shinkansen' || type === 'mega_coaster'
+        const fps = type === 'shinkansen' || type === 'mega_coaster' || type === 'boomerang_coaster'
             ? 10
             : type === 'coaster' || type === 'dragon_coaster' || type === 'pyramid_coaster'
                 ? 8

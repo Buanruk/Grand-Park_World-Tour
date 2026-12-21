@@ -12,6 +12,7 @@ export type BuildingType =
   | 'coaster'
   | 'dragon_coaster'
   | 'mega_coaster'
+  | 'boomerang_coaster'
   | 'haunted_temple'
   | 'teacups'
   | 'shinkansen'
@@ -68,7 +69,15 @@ export type BuildingType =
   | 'beach_umbrella'
   | 'duck_pond'
   | 'clock_tower'
-  | 'arch_lights';
+  | 'arch_lights'
+  | 'statue_globe'
+  | 'hedge_maze'
+  | 'balloon_stand'
+  | 'banner_flag'
+  | 'koi_pond'
+  | 'waterfall_rock'
+  | 'fire_brazier'
+  | 'neon_sign';
 
 export type Rotation = 0 | 1 | 2 | 3; // 0°, 90°, 180°, 270°
 

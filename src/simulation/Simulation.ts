@@ -384,6 +384,33 @@ export class ParkSimulation {
     return { ok: true, level: b.level };
   }
 
+  rotateBuildingInPlace(id: string): { ok: boolean; rotation?: Rotation; reason?: string } {
+    const b = this.grid.buildings.get(id);
+    if (!b) return { ok: false, reason: 'ไม่พบสิ่งปลูกสร้าง' };
+    const def = CATALOG[b.type];
+    if (!def.rotatable) return { ok: false, reason: `${def.name} ไม่สามารถหมุนได้` };
+
+    const nextRot = ((b.rotation + 1) % 4) as Rotation;
+    const offsets: Array<[number, number]> = [
+      [0, 0],
+      [-1, 0],
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, -1],
+    ];
+    for (const [dx, dy] of offsets) {
+      if (this.grid.moveBuilding(id, b.x + dx, b.y + dy, nextRot)) {
+        this.recomputeTopology();
+        this.revalidateEntitiesAfterGridChange(id);
+        this.addFloatingText(b.x + b.width * 0.5, b.y, `🔄 ${nextRot * 90}°`, '#8cdfff');
+        this.events.onWorldChange?.();
+        return { ok: true, rotation: nextRot };
+      }
+    }
+    return { ok: false, reason: 'พื้นที่รอบข้างไม่พอสำหรับหมุนแนวนอน/แนวตั้ง กรุณาย้ายไปที่ว่างก่อน' };
+  }
+
   // ---- Park Parade ----
 
   startParade(free = false): { ok: boolean; reason?: string } {

@@ -17,6 +17,7 @@ const TILE = 32;
 export function buildExtraWorldSprites(buildings: Map<string, HTMLCanvasElement[]>): void {
   buildDragonCoaster(buildings);
   buildMegaCoaster(buildings);
+  buildBoomerangCoaster(buildings);
   buildWaterSlide(buildings);
   buildWavePool(buildings);
   buildLazyRiver(buildings);
@@ -26,6 +27,7 @@ export function buildExtraWorldSprites(buildings: Map<string, HTMLCanvasElement[
   buildDuckPond(buildings);
   buildClockTower(buildings);
   buildArchLights(buildings);
+  buildNewDecorPack(buildings);
 }
 
 /**
@@ -671,4 +673,299 @@ function buildArchLights(buildings: Map<string, HTMLCanvasElement[]>): void {
   buildings.set('arch_lights', frames);
   buildings.set('arch_lights_r1', frames.map(flipCanvasX));
   buildings.set('arch_lights_r3', frames.map(flipCanvasX));
+}
+
+/**
+ * BOOMERANG SHUTTLE COASTER (5x2 & 2x5, 12 frames — Forward & Reverse Shuttle!)
+ * Iconic Vekoma Boomerang: twin towering 45° lift spikes on both ends, central Cobra Roll + 360° Vertical Loop,
+ * electric turquoise/magenta tubular steel track, dense steel supports, boarding station & 5-car shuttle train!
+ */
+function buildBoomerangCoaster(buildings: Map<string, HTMLCanvasElement[]>): void {
+  const makeBoomerang = (vertical: boolean) => {
+    const w = vertical ? TILE * 2 : TILE * 5;
+    const h = vertical ? TILE * 5 + 42 : TILE * 2 + 54;
+    const frames: HTMLCanvasElement[] = [];
+    const cx = Math.floor(w / 2);
+    const baseY = h - 18;
+
+    // Build path from Left Spike Peak -> Station -> Vertical Loop -> Cobra Roll -> Right Spike Peak!
+    const pathPts: Array<{ x: number; y: number }> = [];
+    if (!vertical) {
+      // 1. Left towering 45° lift spike (top-left down to station)
+      for (let i = 0; i <= 7; i++) {
+        const p = i / 7;
+        pathPts.push({ x: Math.round(12 + p * 30), y: Math.round(14 + p * (baseY - 22)) });
+      }
+      // 2. Vertical 360° Loop at cx - 22
+      const lcx = cx - 20, lcy = baseY - 24, lr = 16;
+      for (let i = 0; i <= 10; i++) {
+        const a = Math.PI * 0.5 - (i / 10) * Math.PI * 2;
+        pathPts.push({ x: Math.round(lcx + Math.cos(a) * lr), y: Math.round(lcy + Math.sin(a) * lr) });
+      }
+      // 3. Cobra Roll (twin swooping heartline loops) at cx + 18
+      const ccx = cx + 18, ccy = baseY - 26;
+      for (let i = 0; i <= 10; i++) {
+        const p = i / 10;
+        const a = Math.PI - p * Math.PI;
+        pathPts.push({
+          x: Math.round(ccx - 16 + p * 32),
+          y: Math.round(ccy - Math.sin(a) * 20 + Math.sin(p * Math.PI * 2) * 7),
+        });
+      }
+      // 4. Right towering 45° return spike (up to top-right!)
+      for (let i = 0; i <= 7; i++) {
+        const p = i / 7;
+        pathPts.push({ x: Math.round(w - 42 + p * 30), y: Math.round(baseY - 8 - p * (baseY - 22)) });
+      }
+    } else {
+      // Vertical orientation (2x5)
+      for (let i = 0; i <= 18; i++) {
+        const p = i / 18;
+        const y = Math.round(18 + p * (h - 36));
+        const x = Math.round(cx + Math.sin(p * Math.PI * 3) * 18);
+        pathPts.push({ x, y });
+      }
+    }
+
+    const total = pathPts.length;
+    for (let f = 0; f < 12; f++) {
+      const [c, ctx] = createCanvas(w, h);
+      drawGroundShadow(ctx, cx, h - 8, w / 2 - 4, 8);
+
+      // Concrete coaster plaza & safety fences
+      shadedBox(ctx, 4, h - 22, w - 8, 16, '#c7ccd9', '#ffffff', '#6d758a');
+      ditherRect(ctx, 8, h - 19, w - 16, 10, '#aeb6c7');
+
+      // Dense White/Silver Steel Support Columns & Diagonal Braces under spikes & inversions!
+      for (let i = 0; i < total; i += 2) {
+        const pt = pathPts[i];
+        const ch = Math.max(4, h - 12 - pt.y);
+        px(ctx, pt.x - 1, pt.y + 2, 3, ch, '#596680');
+        px(ctx, pt.x, pt.y + 2, 1, ch, '#eef4fc');
+        if (ch > 24 && i % 4 === 0) {
+          px(ctx, pt.x - 4, pt.y + Math.floor(ch / 2), 9, 1, '#dbe6f2');
+        }
+      }
+
+      // Iconic Electric Cyan & Neon-Coral Boomerang Tubular Steel Track!
+      for (let i = 0; i < total - 1; i++) {
+        const p1 = pathPts[i], p2 = pathPts[i + 1];
+        pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, '#17233b', 5);
+      }
+      for (let i = 0; i < total - 1; i++) {
+        const p1 = pathPts[i], p2 = pathPts[i + 1];
+        const isInversion = i >= 7 && i <= total - 8;
+        pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, isInversion ? '#ff477e' : '#18b8d9', 3);
+        pixelLine(ctx, p1.x, p1.y - 1, p2.x, p2.y - 1, isInversion ? '#ffb3c9' : '#a8f8ff', 1);
+      }
+
+      // Twin Beacon Lights on the Left & Right Spike Summits!
+      const pStart = pathPts[0];
+      const pEnd = pathPts[total - 1];
+      pixelGlow(ctx, pStart.x, pStart.y - 3, '#ffffff', f % 2 === 0 ? '#4ef0ff' : '#ff477e', 2);
+      pixelGlow(ctx, pEnd.x, pEnd.y - 3, '#ffffff', f % 2 === 1 ? '#4ef0ff' : '#ff477e', 2);
+
+      // Modern Sleek Boarding Station Canopy
+      shadedBox(ctx, cx - 18, h - 24, 36, 14, '#dbe6f2', '#ffffff', '#6d7f99');
+      shadedBox(ctx, cx - 20, h - 29, 40, 6, '#ff477e', '#ffa3be', '#7a1438');
+
+      // 5-Car Shuttle Train — shoots FORWARD (frames 0..5) then ROCKETS BACKWARD (frames 6..11)!
+      const progress = f < 6 ? f / 5 : (11 - f) / 5;
+      const headIdx = Math.round(progress * (total - 1));
+      const dir = f < 6 ? 1 : -1;
+      for (let car = 4; car >= 0; car--) {
+        const idx = Math.max(0, Math.min(total - 1, headIdx - car * dir));
+        const pt = pathPts[idx];
+        shadedBox(
+          ctx,
+          pt.x - 5,
+          pt.y - 7,
+          10,
+          7,
+          car === 0 ? '#ffe169' : car % 2 === 0 ? '#18b8d9' : '#ff477e',
+          '#ffffff',
+          '#241830'
+        );
+        px(ctx, pt.x - 3, pt.y - 5, 6, 2, '#1a1529');
+      }
+
+      frames.push(c);
+    }
+    return frames;
+  };
+
+  const horiz = makeBoomerang(false);
+  const vert = makeBoomerang(true);
+  buildings.set('boomerang_coaster', horiz);
+  buildings.set('boomerang_coaster_r2', horiz.map(flipCanvasX));
+  buildings.set('boomerang_coaster_r1', vert);
+  buildings.set('boomerang_coaster_r3', vert.map(flipCanvasX));
+}
+
+/**
+ * 8 NEW REALISTIC 8-BIT DECORATIONS PACK
+ */
+function buildNewDecorPack(buildings: Map<string, HTMLCanvasElement[]>): void {
+  // 1. Golden Grand Park Globe Monument (1x1, 4 frames rotating continents)
+  {
+    const frames: HTMLCanvasElement[] = [];
+    for (let f = 0; f < 4; f++) {
+      const [c, ctx] = createCanvas(TILE, TILE + 18);
+      drawGroundShadow(ctx, 16, 44, 13, 4);
+      // Marble fountain base & pedestal
+      shadedBox(ctx, 4, 34, 24, 10, '#e3e8f0', '#ffffff', '#7e8ba3');
+      shadedBox(ctx, 7, 36, 18, 4, '#24b4e0', '#a3f7ff', '#14588a');
+      shadedBox(ctx, 11, 24, 10, 12, '#d9b468', '#fff4bd', '#7a521e');
+      // Revolving Earth Globe with golden equatorial ring
+      shadedSphere(ctx, 16, 15, 10, '#75d8ff', '#2486d4', '#123e75');
+      // Rotating emerald continents
+      const cx1 = 10 + ((f * 4) % 12);
+      px(ctx, cx1, 11, 6, 5, '#5cc264');
+      px(ctx, 16 - ((f * 3) % 8), 17, 5, 4, '#7be078');
+      px(ctx, 5, 15, 22, 2, '#ffe169'); // golden ring
+      pixelGlow(ctx, 16, 4, '#ffffff', '#ffe169', 1);
+      frames.push(c);
+    }
+    buildings.set('statue_globe', frames);
+  }
+
+  // 2. European Sculpted Topiary Hedge (1x1)
+  {
+    const [c, ctx] = createCanvas(TILE, TILE + 12);
+    drawGroundShadow(ctx, 16, 38, 12, 4);
+    shadedBox(ctx, 5, 28, 22, 10, '#d9d2c5', '#ffffff', '#7d756b');
+    shadedBox(ctx, 6, 16, 20, 14, '#3d8f44', '#75cc68', '#1c4d28');
+    ditherRect(ctx, 8, 18, 16, 10, '#2e7337');
+    shadedSphere(ctx, 16, 12, 7, '#8ae878', '#459e4c', '#1c4d28');
+    px(ctx, 15, 3, 2, 3, '#ffe169');
+    buildings.set('hedge_maze', [c]);
+  }
+
+  // 3. Festive Balloon Arch & Cluster (1x1, 4 frames bobbing)
+  {
+    const frames: HTMLCanvasElement[] = [];
+    const cols = ['#ff5983', '#ffe169', '#4ef0ff', '#a67cff', '#7bf1a8'];
+    for (let f = 0; f < 4; f++) {
+      const [c, ctx] = createCanvas(TILE, TILE + 18);
+      drawGroundShadow(ctx, 16, 44, 10, 4);
+      shadedBox(ctx, 10, 34, 12, 10, '#d94b54', '#ff878f', '#6e192c');
+      const bob = f % 2 === 0 ? 0 : -1;
+      for (let i = 0; i < 5; i++) {
+        const bx = 8 + i * 4;
+        const by = 12 + (i % 2) * 5 + bob;
+        pixelLine(ctx, 16, 34, bx, by + 3, '#dbe6f2', 1);
+        shadedSphere(ctx, bx, by, 4, '#ffffff', cols[i], '#3d243b');
+      }
+      frames.push(c);
+    }
+    buildings.set('balloon_stand', frames);
+    buildings.set('balloon_stand_r1', frames.map(flipCanvasX));
+    buildings.set('balloon_stand_r3', frames.map(flipCanvasX));
+  }
+
+  // 4. Festival Flag Pole (1x1, 4 frames waving)
+  {
+    const frames: HTMLCanvasElement[] = [];
+    for (let f = 0; f < 4; f++) {
+      const [c, ctx] = createCanvas(TILE, TILE + 24);
+      drawGroundShadow(ctx, 16, 50, 9, 4);
+      shadedBox(ctx, 10, 44, 12, 6, '#b8b0c4', '#ffffff', '#635c75');
+      px(ctx, 15, 6, 2, 38, '#dbe6f2');
+      px(ctx, 14, 3, 4, 4, '#ffe169'); // golden finial
+      // Waving royal pennant
+      for (let dx = 0; dx < 13; dx++) {
+        const wave = Math.round(Math.sin((dx + f * 2) * 0.7) * 1.5);
+        px(ctx, 17 + dx, 8 + wave, 1, 9 - Math.floor(dx / 3), dx % 4 < 2 ? '#e03b48' : '#ffe169');
+      }
+      frames.push(c);
+    }
+    buildings.set('banner_flag', frames);
+    buildings.set('banner_flag_r1', frames.map(flipCanvasX));
+    buildings.set('banner_flag_r3', frames.map(flipCanvasX));
+  }
+
+  // 5. Japanese Zen Koi Pond (1x1, 4 frames)
+  {
+    const frames: HTMLCanvasElement[] = [];
+    for (let f = 0; f < 4; f++) {
+      const [c, ctx] = createCanvas(TILE, TILE + 6);
+      shadedSphere(ctx, 16, 21, 14, '#a69eb0', '#736c7a', '#3d3745');
+      shadedSphere(ctx, 16, 21, 11, '#8cf0ff', '#2296bd', '#124a6e', '#124a6e');
+      // Bamboo spout
+      shadedBox(ctx, 4, 10, 9, 4, '#68b85c', '#a8f092', '#2b5e30');
+      px(ctx, 12, 13, 2, 5, '#c2fbff');
+      // Swimming orange & white Koi fish
+      const a = (f / 4) * Math.PI * 2;
+      const kx = Math.round(16 + Math.cos(a) * 5);
+      const ky = Math.round(21 + Math.sin(a) * 4);
+      px(ctx, kx - 1, ky - 1, 4, 2, '#ff6b35');
+      px(ctx, Math.round(16 - Math.cos(a) * 5), Math.round(21 - Math.sin(a) * 4), 3, 2, '#ffffff');
+      frames.push(c);
+    }
+    buildings.set('koi_pond', frames);
+    buildings.set('koi_pond_r1', frames.map(flipCanvasX));
+    buildings.set('koi_pond_r3', frames.map(flipCanvasX));
+  }
+
+  // 6. Tropical Waterfall Rock (1x1, 4 frames)
+  {
+    const frames: HTMLCanvasElement[] = [];
+    for (let f = 0; f < 4; f++) {
+      const [c, ctx] = createCanvas(TILE, TILE + 14);
+      drawGroundShadow(ctx, 16, 40, 13, 4);
+      shadedBox(ctx, 4, 30, 24, 10, '#22a8d4', '#9ef7ff', '#124d75');
+      shadedSphere(ctx, 16, 22, 11, '#a69eb0', '#736c7a', '#383340');
+      shadedSphere(ctx, 12, 13, 6, '#8ae889', '#45a356', '#1e5434');
+      shadedSphere(ctx, 21, 14, 5, '#8ae889', '#45a356', '#1e5434');
+      // Cascading waterfall stream
+      px(ctx, 13, 17, 6, 17, '#4ef0ff');
+      px(ctx, 14, 17 + (f % 3), 4, 13, '#ffffff');
+      shadedSphere(ctx, 16, 34, 4 + (f % 2), '#ffffff', '#b8f8ff', '#28b8e0', '#ffffff');
+      frames.push(c);
+    }
+    buildings.set('waterfall_rock', frames);
+    buildings.set('waterfall_rock_r1', frames.map(flipCanvasX));
+    buildings.set('waterfall_rock_r3', frames.map(flipCanvasX));
+  }
+
+  // 7. Egyptian Pharaoh Fire Brazier (1x1, 4 frames glowing)
+  {
+    const frames: HTMLCanvasElement[] = [];
+    for (let f = 0; f < 4; f++) {
+      const [c, ctx] = createCanvas(TILE, TILE + 12);
+      drawGroundShadow(ctx, 16, 38, 10, 4);
+      shadedBox(ctx, 9, 26, 14, 12, '#d4a652', '#fff0b3', '#7a5223');
+      shadedBox(ctx, 7, 21, 18, 6, '#a67532', '#f2ca74', '#4d2e14');
+      // Roaring animated golden-orange flame!
+      const h2 = 6 + (f % 2) * 2;
+      px(ctx, 12, 21 - h2, 8, h2, '#ff6b35');
+      px(ctx, 14, 21 - h2 - 2, 4, h2, '#ffe169');
+      pixelGlow(ctx, 16, 17, '#ffffff', f % 2 === 0 ? '#ff9f43' : '#ffe169', 3);
+      frames.push(c);
+    }
+    buildings.set('fire_brazier', frames);
+  }
+
+  // 8. Retro American Neon Park Sign (1x1, 4 frames blinking)
+  {
+    const frames: HTMLCanvasElement[] = [];
+    for (let f = 0; f < 4; f++) {
+      const [c, ctx] = createCanvas(TILE, TILE + 18);
+      drawGroundShadow(ctx, 16, 44, 10, 4);
+      shadedBox(ctx, 14, 24, 4, 20, '#596680', '#b8c7db', '#242b3b');
+      shadedBox(ctx, 4, 8, 24, 18, '#261b47', '#5c4299', '#120c24');
+      // Neon glowing border & star emblem!
+      const c1 = f % 2 === 0 ? '#ff477e' : '#4ef0ff';
+      const c2 = f % 2 === 0 ? '#ffe169' : '#ff477e';
+      px(ctx, 5, 9, 22, 1, c1);
+      px(ctx, 5, 24, 22, 1, c1);
+      pixelGlow(ctx, 16, 16, '#ffffff', c2, 3);
+      pixelGlow(ctx, 9, 16, '#ffffff', c1, 1);
+      pixelGlow(ctx, 23, 16, '#ffffff', c1, 1);
+      frames.push(c);
+    }
+    buildings.set('neon_sign', frames);
+    buildings.set('neon_sign_r1', frames.map(flipCanvasX));
+    buildings.set('neon_sign_r3', frames.map(flipCanvasX));
+  }
 }

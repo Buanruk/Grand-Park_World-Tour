@@ -148,7 +148,33 @@ export class GameEngine {
             this.setTool({ ...this.tool, rotation: nextRot });
             return;
         }
-        this.callbacks.onToast?.('เลือกสิ่งปลูกสร้างหรือกดย้ายก่อนหมุน (คีย์ R)', 'info');
+        // Instant 1-click rotation of currently selected building (or hovered building on map!)
+        const targetId = this.selectedBuildingId ??
+            (this.hoverTile ? this.sim.grid.getBuildingIdAt(this.hoverTile.x, this.hoverTile.y) : null);
+        if (targetId) {
+            this.rotatePlacedBuilding(targetId);
+            return;
+        }
+        this.callbacks.onToast?.('แตะสิ่งปลูกสร้างบนแผนที่ หรือเลือกของที่จะสร้าง แล้วกด 🔄 หมุนได้เลย', 'info');
+    }
+    rotatePlacedBuilding(id) {
+        if (this.visitState) {
+            this.callbacks.onToast?.('โหมดเยี่ยมชมสวนเพื่อนไม่สามารถแก้ไขได้', 'warn');
+            return;
+        }
+        const res = this.sim.rotateBuildingInPlace(id);
+        if (res.ok) {
+            this.audio.playClick();
+            const b = this.sim.grid.buildings.get(id) ?? null;
+            if (this.selectedBuildingId === id) {
+                this.callbacks.onSelectBuilding?.(b);
+            }
+            this.callbacks.onToolChange?.(this.tool);
+        }
+        else if (res.reason) {
+            this.audio.playError();
+            this.callbacks.onToast?.(res.reason, 'warn');
+        }
     }
     setSpeed(speed) {
         this.speed = speed;

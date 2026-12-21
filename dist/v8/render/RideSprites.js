@@ -101,75 +101,87 @@ function buildCarousel(buildings) {
     buildings.set('carousel_r3', frames.map(flipCanvasX));
 }
 /**
- * 2. THAI TEMPLE-FAIR NEON FERRIS WHEEL (3x3, 8 frames)
- * Steel truss A-frame, dual glowing neon rings, 8 shaded gondolas with reflections, festive ticket arch at base.
+ * 2. REALISTIC 8-BIT GRAND FERRIS WHEEL (3x3, 8 frames)
+ * Wooden boardwalk plaza, festival bunting flags, double steel truss A-frame, 12 detailed glass-roof gondolas & glowing neon rim!
  */
 function buildFerrisWheel(buildings) {
     const w = TILE * 3;
-    const h = TILE * 3 + 24;
+    const h = TILE * 3 + 30;
     const frames = [];
     const cx = Math.floor(w / 2);
-    const cy = 48;
-    const radius = 36;
+    const cy = 50;
+    const radius = 38;
     const neonRamp = ['#ff5983', '#ffe169', '#4ef0e8', '#7bf1a8', '#b87dff', '#ff9f43'];
     for (let f = 0; f < 8; f++) {
         const [c, ctx] = createCanvas(w, h);
-        drawGroundShadow(ctx, cx, h - 10, 40, 10);
-        // Beveled concrete/stone platform + mini ticket booth
-        shadedBox(ctx, 10, h - 22, w - 20, 13, '#b8b0c4', '#e8e2f0', '#635c75');
-        shadedBox(ctx, 14, h - 24, 16, 12, '#d94b54', '#ff878f', '#752232');
-        px(ctx, 17, h - 21, 10, 5, '#7de0f5');
-        px(ctx, 18, h - 20, 3, 2, '#ffffff');
-        // Back steel truss A-frame legs with cross-bracing
-        pixelLine(ctx, cx - 3, cy, cx - 29, h - 18, INK, 4);
-        pixelLine(ctx, cx - 3, cy, cx - 29, h - 18, '#53627a', 2);
-        pixelLine(ctx, cx + 2, cy, cx + 28, h - 18, INK, 4);
-        pixelLine(ctx, cx + 2, cy, cx + 28, h - 18, '#7a8ca8', 2);
-        // Cross-brace bar
-        pixelLine(ctx, cx - 18, cy + 32, cx + 18, cy + 32, '#3c485c', 2);
-        // Inner & Outer dual steel rims + neon light bulbs!
-        const steps = 64;
+        drawGroundShadow(ctx, cx, h - 9, 43, 10);
+        // Rich 3D Wooden Boardwalk Deck + Safety Guardrail + Ticket Booth!
+        shadedBox(ctx, 6, h - 24, w - 12, 16, '#c7a475', '#fff0cc', '#634424');
+        for (let px0 = 10; px0 < w - 10; px0 += 6)
+            px(ctx, px0, h - 22, 1, 12, '#8c6238');
+        // Ornate Striped Ticket Booth on Left + Boarding Queue Steps
+        shadedBox(ctx, 10, h - 30, 18, 16, '#d94b54', '#ff878f', '#6e192c');
+        px(ctx, 10, h - 33, 18, 4, '#ffe169');
+        px(ctx, 13, h - 26, 12, 6, '#7de0f5');
+        px(ctx, 14, h - 25, 3, 2, '#ffffff');
+        // Boarding ramp & handrails on Right
+        shadedBox(ctx, w - 30, h - 22, 20, 8, '#94a2b8', '#e6eef5', '#4c576b');
+        // Heavy Double Steel Truss A-Frame Support Legs with X-Bracing!
+        pixelLine(ctx, cx - 4, cy, cx - 32, h - 18, INK, 5);
+        pixelLine(ctx, cx - 4, cy, cx - 32, h - 18, '#6a7a94', 3);
+        pixelLine(ctx, cx + 3, cy, cx + 31, h - 18, INK, 5);
+        pixelLine(ctx, cx + 3, cy, cx + 31, h - 18, '#8fa2bd', 3);
+        // Horizontal steel tie-beams
+        pixelLine(ctx, cx - 22, cy + 32, cx + 22, cy + 32, '#3c485c', 3);
+        pixelLine(ctx, cx - 15, cy + 20, cx + 15, cy + 20, '#596680', 2);
+        // Dual Outer & Inner Steel Truss Wheel Rims!
+        const steps = 72;
         for (let i = 0; i < steps; i++) {
             const a = (i / steps) * Math.PI * 2;
             const ox = Math.round(cx + Math.cos(a) * radius);
             const oy = Math.round(cy + Math.sin(a) * radius);
             px(ctx, ox - 1, oy - 1, 3, 3, INK);
-            px(ctx, ox, oy, 2, 2, '#d4dde8');
-            const ix = Math.round(cx + Math.cos(a) * (radius - 9));
-            const iy = Math.round(cy + Math.sin(a) * (radius - 9));
-            px(ctx, ix, iy, 1, 1, '#9ab0c7');
+            px(ctx, ox, oy, 2, 2, '#e6eef5');
+            const mx = Math.round(cx + Math.cos(a) * (radius - 6));
+            const my = Math.round(cy + Math.sin(a) * (radius - 6));
+            px(ctx, mx, my, 2, 2, '#9ab0c7');
+            const ix = Math.round(cx + Math.cos(a) * (radius - 13));
+            const iy = Math.round(cy + Math.sin(a) * (radius - 13));
+            px(ctx, ix, iy, 1, 1, '#6d7f99');
         }
-        // 8 Rotating spokes with chasing neon lights + shaded gondolas!
-        const rotOffset = (f / 8) * (Math.PI / 4);
-        for (let i = 0; i < 8; i++) {
-            const angle = (i * Math.PI) / 4 + rotOffset;
+        // 12 Rotating Spokes with Chasing Neon Lights + Detailed Glass-Roof Gondola Cabins!
+        const numCabins = 12;
+        const rotOffset = (f / 8) * ((Math.PI * 2) / numCabins);
+        for (let i = 0; i < numCabins; i++) {
+            const angle = (i * Math.PI * 2) / numCabins + rotOffset;
             const spokeCol = neonRamp[(i + f) % neonRamp.length];
             const gx = Math.round(cx + Math.cos(angle) * radius);
             const gy = Math.round(cy + Math.sin(angle) * radius);
             pixelLine(ctx, cx, cy, gx, gy, '#47556b', 2);
             // Glowing neon nodes along each spoke
-            for (let t = 0.35; t <= 0.95; t += 0.3) {
+            for (let t = 0.42; t <= 0.92; t += 0.25) {
                 const lx = Math.round(cx + Math.cos(angle) * radius * t);
                 const ly = Math.round(cy + Math.sin(angle) * radius * t);
                 pixelGlow(ctx, lx, ly, '#ffffff', spokeCol, 1);
             }
-            // Upright shaded gondola cabin with glass reflection
+            // Detailed upright gondola cabin with rounded dome canopy & panoramic glass!
             px(ctx, gx, gy, 2, 3, INK);
-            shadedBox(ctx, gx - 5, gy + 2, 11, 9, spokeCol, '#ffffff', '#3d243b');
-            px(ctx, gx - 3, gy + 4, 7, 3, '#6ee7ff');
-            px(ctx, gx - 2, gy + 4, 2, 1, '#ffffff');
+            shadedBox(ctx, gx - 5, gy + 2, 11, 10, spokeCol, '#ffffff', '#3d243b');
+            px(ctx, gx - 4, gy + 2, 9, 2, '#ffffff'); // cabin roof highlight
+            px(ctx, gx - 3, gy + 4, 7, 4, '#6ee7ff'); // glass window
+            px(ctx, gx - 2, gy + 4, 2, 2, '#ffffff'); // window specular glint
         }
-        // Ornate 8-point Magenta Starburst Center Emblem (inspired by classic 16-bit theme park!)
+        // Ornate 8-point Magenta/Gold Starburst Center Hub Emblem!
         for (let i = 0; i < 8; i++) {
             const a = (i * Math.PI) / 4 + rotOffset;
-            for (let r = 6; r <= 20; r += 2) {
+            for (let r = 6; r <= 19; r += 2) {
                 const sx = Math.round(cx + Math.cos(a) * r);
                 const sy = Math.round(cy + Math.sin(a) * r);
-                const w2 = r < 14 ? 4 : 2;
-                px(ctx, sx - Math.floor(w2 / 2), sy - Math.floor(w2 / 2), w2, w2, r % 4 === 0 ? '#d63384' : '#a61e69');
+                const w2 = r < 13 ? 4 : 2;
+                px(ctx, sx - Math.floor(w2 / 2), sy - Math.floor(w2 / 2), w2, w2, r % 4 === 0 ? '#e6398c' : '#a61e69');
             }
         }
-        shadedSphere(ctx, cx, cy, 8, '#ff85c0', '#c22575', '#5c113d');
+        shadedSphere(ctx, cx, cy, 8, '#ff9ed0', '#c22575', '#5c113d');
         pixelGlow(ctx, cx, cy, '#ffffff', '#ffe169', 2);
         frames.push(c);
     }
