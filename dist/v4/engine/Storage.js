@@ -31,8 +31,7 @@ export function loadParkFromLocal(username) {
         return null;
     }
 }
-export async function saveParkToCloud(token, data, username) {
-    // Always keep local backup
+export async function saveParkToCloud(token, data, username, starRating = 1, guestCount = 0) {
     const localOk = saveParkToLocal(data, username);
     if (!token) {
         return { ok: localOk, syncedCloud: false };
@@ -41,6 +40,8 @@ export async function saveParkToCloud(token, data, username) {
         const res = await callSupabaseRpc('park_save_game', {
             p_token: token,
             p_save_data: data,
+            p_star_rating: starRating,
+            p_guest_count: guestCount,
         });
         return { ok: res.ok || localOk, syncedCloud: Boolean(res.ok) };
     }
@@ -64,4 +65,37 @@ export async function loadParkFromCloud(token, username) {
         }
     }
     return { data: loadParkFromLocal(username), fromCloud: false };
+}
+export async function fetchLeaderboard(limit = 15) {
+    try {
+        const res = await callSupabaseRpc('park_leaderboard', { p_limit: limit });
+        return res.ok && Array.isArray(res.entries) ? res.entries : [];
+    }
+    catch {
+        return [];
+    }
+}
+export async function fetchVisitPark(targetUsername, viewerToken) {
+    try {
+        return await callSupabaseRpc('park_visit_park', {
+            p_target_username: targetUsername,
+            p_viewer_token: viewerToken,
+        });
+    }
+    catch {
+        return { ok: false, reason: 'เชื่อมต่อ Supabase ไม่สำเร็จ' };
+    }
+}
+export async function toggleParkLike(token, targetUsername) {
+    if (!token)
+        return { ok: false, reason: 'กรุณาเข้าสู่ระบบก่อนกดถูกใจ' };
+    try {
+        return await callSupabaseRpc('park_toggle_like', {
+            p_token: token,
+            p_target_username: targetUsername,
+        });
+    }
+    catch {
+        return { ok: false, reason: 'เชื่อมต่อ Supabase ไม่สำเร็จ' };
+    }
 }

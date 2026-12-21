@@ -124,6 +124,7 @@ export interface BuildingInstance {
   width: number;
   height: number;
   rotation: Rotation;
+  level: 1 | 2 | 3;
   price: number;
   condition: number; // 0..100 for rides
   broken: boolean;
@@ -256,6 +257,39 @@ export interface FireworkParticle {
 
 export type WeatherType = 'sunny' | 'rainy';
 
+export type SeasonEvent = 'normal' | 'sakura' | 'songkran' | 'halloween';
+
+export interface ParadeUnit {
+  id: string;
+  x: number;
+  y: number;
+  path: GridPoint[];
+  pathIndex: number;
+  color: string;
+  variant: 0 | 1 | 2;
+  facing: 1 | -1;
+  walkPhase: number;
+  cheerCooldown: number;
+}
+
+export interface LeaderboardEntry {
+  username: string;
+  role: 'admin' | 'player';
+  starRating: number;
+  money: number;
+  guestCount: number;
+  buildingCount: number;
+  likesCount: number;
+  updatedAt: string;
+}
+
+export interface VisitState {
+  username: string;
+  starRating: number;
+  likesCount: number;
+  liked: boolean;
+}
+
 export type MarketingType = 'flyers' | 'tv_world';
 
 export interface ActiveCampaign {
@@ -303,6 +337,8 @@ export interface ParkStats {
   timeOfDay: number; // 0..1 (0.0-0.55 day, 0.55-0.70 sunset, 0.70-0.90 night, 0.90-1.0 dawn)
   isNight: boolean;
   weather: WeatherType;
+  season: SeasonEvent;
+  paradeActive: boolean;
   upkeepProgress: number;
   upkeepPerCycle: number;
   staffWagesPerCycle: number;
@@ -356,6 +392,7 @@ export interface SaveData {
     x: number;
     y: number;
     rotation?: Rotation;
+    level?: 1 | 2 | 3;
     price?: number;
     condition?: number;
     broken?: boolean;

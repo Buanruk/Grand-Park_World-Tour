@@ -6,18 +6,26 @@ import { ParkSimulation } from '../simulation/Simulation.js';
 import {
   BuildingInstance,
   GridPoint,
+  Guest,
   LandPlotId,
   MarketingType,
   ParkStats,
   Rotation,
+  SaveData,
   SpeedMode,
   StaffType,
   ToolMode,
   UserAccount,
+  VisitState,
 } from '../types.js';
 import { AudioEngine } from './AudioEngine.js';
 import { AuthService } from './AuthService.js';
-import { loadParkFromCloud, saveParkToCloud } from './Storage.js';
+import {
+  fetchVisitPark,
+  loadParkFromCloud,
+  saveParkToCloud,
+  toggleParkLike,
+} from './Storage.js';
 
 const FIXED_DT = 1 / 30;
 const MIN_ZOOM = 0.55;
@@ -28,9 +36,11 @@ export interface EngineCallbacks {
   onToolChange?: (tool: ToolMode) => void;
   onSpeedChange?: (speed: SpeedMode) => void;
   onSelectBuilding?: (building: BuildingInstance | null) => void;
+  onSelectGuest?: (guest: Guest | null) => void;
   onStaffChange?: () => void;
   onWorldChange?: () => void;
   onAuthChange?: (user: UserAccount | null) => void;
+  onVisitChange?: (visit: VisitState | null) => void;
   onToast?: (message: string, kind?: 'info' | 'warn' | 'good') => void;
 }
 
@@ -41,6 +51,10 @@ export class GameEngine {
   readonly audio: AudioEngine;
   readonly auth = new AuthService();
   currentUser: UserAccount | null = null;
+  visitState: VisitState | null = null;
+  private savedOwnParkBackup: SaveData | null = null;
+  private minimapCanvas: HTMLCanvasElement | null = null;
+  private autoSaveTimer = 0;
 
   camera: CameraState = {
     x: (ENTRANCE_X + 1.5) * TILE_SIZE,
@@ -52,6 +66,7 @@ export class GameEngine {
   tool: ToolMode = { kind: 'select' };
   speed: SpeedMode = 1;
   selectedBuildingId: string | null = null;
+  selectedGuestId: string | null = null;
   activePatrolStaffId: string | null = null;
   hoverTile: GridPoint | null = null;
 
@@ -135,6 +150,19 @@ export class GameEngine {
         this.selectedBuildingId,
         this.activePatrolStaffId
       );
+
+      if (this.minimapCanvas) {
+        this.renderer.renderMinimap(this.minimapCanvas, this.sim, this.camera);
+      }
+
+      // Cloud Auto-Save every 90 seconds for logged-in users (paused while visiting friends)
+      if (this.currentUser && !this.visitState && this.speed > 0) {
+        this.autoSaveTimer += rawDt;
+        if (this.autoSaveTimer >= 90) {
+          this.autoSaveTimer = 0;
+          this.autoSaveQuiet();
+        }
+      }
 
       this.uiSyncTimer += rawDt;
       if (this.uiSyncTimer >= 0.25) {
@@ -365,11 +393,191 @@ export class GameEngine {
     this.syncUI();
   }
 
-  async saveGame(): Promise<void> {
+  attachMinimap(canvas: HTMLCanvasElement): void {
+    this.minimapCanvas = canvas;
+    const jumpFromEvent = (clientX: number, clientY: number) => {
+      const rect = canvas.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+      this.camera.x = nx * GRID_WIDTH * TILE_SIZE;
+      this.camera.y = ny * GRID_HEIGHT * TILE_SIZE;
+      this.clampCamera();
+    };
+    let dragging = false;
+    canvas.addEventListener('mousedown', (e) => {
+      dragging = true;
+      jumpFromEvent(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (dragging) jumpFromEvent(e.clientX, e.clientY);
+    });
+    window.addEventListener('mouseup', () => {
+      dragging = false;
+    });
+    canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches[0]) {
+          e.preventDefault();
+          jumpFromEvent(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      },
+      { passive: false }
+    );
+  }
+
+  upgradeBuilding(id: string): void {
+    if (this.visitState) return;
+    const res = this.sim.upgradeBuilding(id);
+    if (res.ok) {
+      this.syncUI();
+    } else {
+      this.audio.playError();
+      this.callbacks.onToast?.(res.reason ?? 'อัปเกรดไม่สำเร็จ', 'warn');
+    }
+  }
+
+  startParade(): void {
+    if (this.visitState) return;
+    const res = this.sim.startParade(false);
+    if (res.ok) {
+      this.syncUI();
+    } else {
+      this.audio.playError();
+      this.callbacks.onToast?.(res.reason ?? 'จัดพาเหรดไม่สำเร็จ', 'warn');
+    }
+  }
+
+  captureParkPhoto(): void {
+    // Export current crisp pixel-art canvas with watermark badge as PNG!
+    const out = document.createElement('canvas');
+    out.width = this.canvas.width;
+    out.height = this.canvas.height;
+    const octx = out.getContext('2d')!;
+    octx.imageSmoothingEnabled = false;
+    octx.drawImage(this.canvas, 0, 0);
+
+    // Subtle pixel-art watermark in bottom-left
+    const pad = Math.round(14 * this.dpr);
+    const boxW = Math.round(250 * this.dpr);
+    const boxH = Math.round(34 * this.dpr);
+    octx.fillStyle = 'rgba(25, 22, 36, 0.82)';
+    octx.fillRect(pad, out.height - boxH - pad, boxW, boxH);
+    octx.strokeStyle = '#ffe169';
+    octx.lineWidth = Math.max(2, Math.round(2 * this.dpr));
+    octx.strokeRect(pad, out.height - boxH - pad, boxW, boxH);
+    octx.fillStyle = '#ffe169';
+    octx.font = `bold ${Math.round(14 * this.dpr)}px "IBM Plex Sans Thai", sans-serif`;
+    const owner = this.visitState?.username ?? this.currentUser?.username ?? 'Guest';
+    octx.fillText(`🌍 Grand Park: ${owner}`, pad + Math.round(10 * this.dpr), out.height - pad - Math.round(11 * this.dpr));
+
+    const link = document.createElement('a');
+    link.download = `grand-park-${owner}.png`;
+    link.href = out.toDataURL('image/png');
+    link.click();
+    this.audio.playPlace();
+    this.callbacks.onToast?.('📸 บันทึกรูปภาพสวนสนุกเป็นไฟล์ PNG แล้ว!', 'good');
+  }
+
+  async visitPlayerPark(targetUsername: string): Promise<void> {
+    if (this.currentUser && this.currentUser.username === targetUsername.toLowerCase()) {
+      this.callbacks.onToast?.('นี่คือสวนสนุกของคุณเองอยู่แล้วครับ!', 'info');
+      return;
+    }
+    const res = await fetchVisitPark(targetUsername, this.auth.getToken());
+    if (!res.ok || !res.saveData || !res.username) {
+      this.audio.playError();
+      this.callbacks.onToast?.(res.reason ?? 'ไม่สามารถเยี่ยมชมสวนนี้ได้', 'warn');
+      return;
+    }
+    // Backup our own park before entering Visit Mode!
+    if (!this.visitState) {
+      this.savedOwnParkBackup = this.sim.exportSaveData();
+    }
+    this.visitState = {
+      username: res.username,
+      starRating: res.starRating ?? 1,
+      likesCount: res.likesCount ?? 0,
+      liked: Boolean(res.liked),
+    };
+    this.sim.setAdminMode(false);
+    this.sim.importSaveData(res.saveData);
+    this.setTool({ kind: 'select' });
+    this.centerCamera();
+    this.callbacks.onVisitChange?.(this.visitState);
+    this.syncUI();
+    this.audio.playPlace();
+    this.callbacks.onToast?.(`👀 กำลังเยี่ยมชมสวนสนุกของ ${res.username} (โหมดดูอย่างเดียว)`, 'good');
+  }
+
+  exitVisitMode(): void {
+    if (!this.visitState) return;
+    this.visitState = null;
+    if (this.savedOwnParkBackup) {
+      this.sim.importSaveData(this.savedOwnParkBackup);
+      this.savedOwnParkBackup = null;
+    }
+    if (this.currentUser?.role === 'admin') {
+      this.sim.setAdminMode(true);
+    }
+    this.selectedBuildingId = null;
+    this.selectedGuestId = null;
+    this.callbacks.onSelectBuilding?.(null);
+    this.callbacks.onSelectGuest?.(null);
+    this.callbacks.onVisitChange?.(null);
+    this.centerCamera();
+    this.syncUI();
+    this.audio.playClick();
+    this.callbacks.onToast?.('🏠 กลับมาที่สวนสนุกของคุณแล้ว!', 'info');
+  }
+
+  async toggleLikeVisitedPark(): Promise<void> {
+    if (!this.visitState) return;
+    const res = await toggleParkLike(this.auth.getToken(), this.visitState.username);
+    if (!res.ok) {
+      this.audio.playError();
+      this.callbacks.onToast?.(res.reason ?? 'กดถูกใจไม่สำเร็จ', 'warn');
+      return;
+    }
+    this.visitState.liked = Boolean(res.liked);
+    this.visitState.likesCount = res.likesCount ?? this.visitState.likesCount;
+    this.audio.playCoin();
+    this.callbacks.onVisitChange?.({ ...this.visitState });
+    this.callbacks.onToast?.(
+      this.visitState.liked
+        ? `❤️ กดถูกใจให้สวนของ ${this.visitState.username} แล้ว!`
+        : `ยกเลิกถูกใจสวนของ ${this.visitState.username} แล้ว`,
+      'good'
+    );
+  }
+
+  private async autoSaveQuiet(): Promise<void> {
+    if (!this.currentUser || this.visitState) return;
+    const stats = this.sim.getStats();
     const res = await saveParkToCloud(
       this.auth.getToken(),
       this.sim.exportSaveData(),
-      this.currentUser?.username
+      this.currentUser.username,
+      stats.starRating,
+      stats.guestCount
+    );
+    if (res.syncedCloud) {
+      this.callbacks.onToast?.('☁️ ออโต้เซฟขึ้น Supabase แล้ว', 'info');
+    }
+  }
+
+  async saveGame(): Promise<void> {
+    if (this.visitState) {
+      this.callbacks.onToast?.('ไม่สามารถเซฟระหว่างเยี่ยมชมสวนเพื่อนได้', 'warn');
+      return;
+    }
+    const stats = this.sim.getStats();
+    const res = await saveParkToCloud(
+      this.auth.getToken(),
+      this.sim.exportSaveData(),
+      this.currentUser?.username,
+      stats.starRating,
+      stats.guestCount
     );
     if (res.ok) {
       this.audio.playPlace();
@@ -506,6 +714,11 @@ export class GameEngine {
       if (!b) this.selectedBuildingId = null;
       this.callbacks.onSelectBuilding?.(b);
     }
+    if (this.selectedGuestId) {
+      const g = this.sim.guests.find((x) => x.id === this.selectedGuestId) ?? null;
+      if (!g) this.selectedGuestId = null;
+      this.callbacks.onSelectGuest?.(g);
+    }
   }
 
   private screenToTile(clientX: number, clientY: number): GridPoint {
@@ -562,6 +775,12 @@ export class GameEngine {
 
   private handlePrimaryAction(tile: GridPoint, isDrag: boolean): void {
     if (!this.sim.grid.inBounds(tile.x, tile.y)) return;
+
+    // Block editing tools while visiting another player's park
+    if (this.visitState && this.tool.kind !== 'select') {
+      this.setTool({ kind: 'select' });
+      return;
+    }
 
     const tileKey = `${tile.x},${tile.y}`;
     if (isDrag && tileKey === this.lastPaintedTileKey) return;
@@ -636,9 +855,22 @@ export class GameEngine {
     }
 
     if (this.tool.kind === 'select' && !isDrag) {
-      // Clicking a locked expansion plot offers quick purchase!
+      // Check if clicking directly on a visible NPC guest first (Guest Inspector!)
+      const clickedGuest = this.sim.guests.find(
+        (g) => g.state !== 'using_building' && Math.hypot(g.x - (tile.x + 0.5), g.y - (tile.y + 0.5)) < 0.72
+      );
+      if (clickedGuest) {
+        this.selectedGuestId = clickedGuest.id;
+        this.selectedBuildingId = null;
+        this.audio.playClick();
+        this.callbacks.onSelectBuilding?.(null);
+        this.callbacks.onSelectGuest?.(clickedGuest);
+        return;
+      }
+
+      // Clicking a locked expansion plot offers quick purchase (only in own park)
       const lockedPlot = this.sim.grid.getLockedPlotAt(tile.x, tile.y);
-      if (lockedPlot) {
+      if (lockedPlot && !this.visitState) {
         const pDef = LAND_PLOTS[lockedPlot];
         if (window.confirm(`ต้องการซื้อขยาย "${pDef.name}" ในราคา ฿${pDef.cost.toLocaleString()} หรือไม่?`)) {
           this.buyLandPlot(lockedPlot);
@@ -649,11 +881,15 @@ export class GameEngine {
       const b = this.sim.grid.getBuildingAt(tile.x, tile.y);
       if (b && b.type !== 'path' && b.type !== 'queue') {
         this.selectedBuildingId = b.id;
+        this.selectedGuestId = null;
         this.audio.playClick();
+        this.callbacks.onSelectGuest?.(null);
         this.callbacks.onSelectBuilding?.(b);
       } else {
         this.selectedBuildingId = null;
+        this.selectedGuestId = null;
         this.callbacks.onSelectBuilding?.(null);
+        this.callbacks.onSelectGuest?.(null);
       }
     }
   }

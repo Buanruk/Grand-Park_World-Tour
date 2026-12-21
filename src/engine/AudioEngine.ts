@@ -1,9 +1,26 @@
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   muted = false;
+  bgmEnabled = false;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
 
-  private ensureContext(): AudioContext | null {
-    if (this.muted) return null;
+  // Cheerful retro 8-bit theme park melody (frequencies in Hz, 0 = rest)
+  private readonly melody = [
+    523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 587.33,
+    523.25, 587.33, 659.25, 783.99, 659.25, 0, 587.33, 0,
+    523.25, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25, 587.33,
+    659.25, 587.33, 523.25, 587.33, 523.25, 0, 0, 0,
+  ];
+  private readonly bass = [
+    261.63, 0, 196.0, 0, 220.0, 0, 196.0, 0,
+    174.61, 0, 196.0, 0, 261.63, 0, 196.0, 0,
+    261.63, 0, 196.0, 0, 220.0, 0, 174.61, 0,
+    196.0, 0, 196.0, 0, 261.63, 0, 196.0, 0,
+  ];
+
+  private ensureContext(allowWhenSfxMuted = false): AudioContext | null {
+    if (this.muted && !allowWhenSfxMuted) return null;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -23,9 +40,10 @@ export class AudioEngine {
     type: OscillatorType = 'square',
     volume = 0.08,
     delay = 0,
-    slideTo?: number
+    slideTo?: number,
+    allowWhenSfxMuted = false
   ): void {
-    const ctx = this.ensureContext();
+    const ctx = this.ensureContext(allowWhenSfxMuted);
     if (!ctx) return;
 
     const start = ctx.currentTime + delay;
@@ -46,6 +64,36 @@ export class AudioEngine {
     gain.connect(ctx.destination);
     osc.start(start);
     osc.stop(start + duration + 0.02);
+  }
+
+  toggleBgm(): boolean {
+    this.bgmEnabled = !this.bgmEnabled;
+    if (this.bgmEnabled) {
+      this.ensureContext(true);
+      this.startBgmLoop();
+    } else {
+      this.stopBgmLoop();
+    }
+    return this.bgmEnabled;
+  }
+
+  private startBgmLoop(): void {
+    if (this.bgmTimer !== null) return;
+    this.bgmTimer = window.setInterval(() => {
+      if (!this.bgmEnabled) return;
+      const m = this.melody[this.bgmStep % this.melody.length];
+      const b = this.bass[this.bgmStep % this.bass.length];
+      if (m > 0) this.playTone(m, 0.16, 'triangle', 0.032, 0, undefined, true);
+      if (b > 0) this.playTone(b, 0.2, 'square', 0.014, 0, undefined, true);
+      this.bgmStep++;
+    }, 210);
+  }
+
+  private stopBgmLoop(): void {
+    if (this.bgmTimer !== null) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
   }
 
   playClick(): void {
@@ -76,7 +124,6 @@ export class AudioEngine {
   }
 
   playFireworks(): void {
-    // Festive 8-bit celebratory fanfare + sparkle pops!
     this.playTone(523, 0.09, 'square', 0.06, 0);
     this.playTone(659, 0.09, 'square', 0.06, 0.08);
     this.playTone(784, 0.09, 'square', 0.06, 0.16);

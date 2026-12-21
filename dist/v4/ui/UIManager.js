@@ -1,4 +1,5 @@
 import { BUILDABLE_LIST, CATALOG, LAND_PLOT_LIST, STAFF_CATALOG, STAFF_LIST, THEME_META, } from '../data/catalog.js';
+import { fetchLeaderboard } from '../engine/Storage.js';
 const STAFF_EMOJI = {
     janitor: '🧹',
     mechanic: '🔧',
@@ -49,6 +50,19 @@ export class UIManager {
         this.elAdminPanel = document.getElementById('admin-panel');
         this.elAdminClose = document.getElementById('admin-close');
         this.elAdminBody = document.getElementById('admin-body');
+        this.elLeaderboardPanel = document.getElementById('leaderboard-panel');
+        this.elLeaderboardClose = document.getElementById('leaderboard-close');
+        this.elLeaderboardBody = document.getElementById('leaderboard-body');
+        this.elVisitBanner = document.getElementById('visit-banner');
+        this.elVisitOwnerName = document.getElementById('visit-owner-name');
+        this.btnVisitLike = document.getElementById('btn-visit-like');
+        this.btnVisitExit = document.getElementById('btn-visit-exit');
+        this.elMinimapWrap = document.getElementById('minimap-wrap');
+        this.elMinimapCanvas = document.getElementById('minimap-canvas');
+        this.btnMinimapToggle = document.getElementById('btn-minimap-toggle');
+        this.btnLeaderboard = document.getElementById('btn-leaderboard');
+        this.btnBgm = document.getElementById('btn-bgm');
+        this.btnPhoto = document.getElementById('btn-photo');
         this.btnAdmin = document.getElementById('btn-admin');
         this.btnAccount = document.getElementById('btn-account');
         this.elAccountName = document.getElementById('account-name');
@@ -98,6 +112,7 @@ export class UIManager {
         this.btnSpeed1.addEventListener('click', () => this.engine.setSpeed(1));
         this.btnSpeed2.addEventListener('click', () => this.engine.setSpeed(2));
         this.btnStarsPill.addEventListener('click', () => this.openDrawer('quest'));
+        this.btnLeaderboard.addEventListener('click', () => this.openDrawer('leaderboard'));
         this.btnQuests.addEventListener('click', () => this.openDrawer('quest'));
         this.btnFinance.addEventListener('click', () => this.openDrawer('finance'));
         this.btnStaff.addEventListener('click', () => this.openDrawer('staff'));
@@ -106,6 +121,25 @@ export class UIManager {
         this.elQuestClose.addEventListener('click', () => this.openDrawer('none'));
         this.elFinanceClose.addEventListener('click', () => this.openDrawer('none'));
         this.elAdminClose.addEventListener('click', () => this.openDrawer('none'));
+        this.elLeaderboardClose.addEventListener('click', () => this.openDrawer('none'));
+        this.btnBgm.addEventListener('click', () => {
+            const on = this.engine.audio.toggleBgm();
+            this.btnBgm.classList.toggle('active', on);
+            this.showToast(on ? '🎵 เปิดเพลงประกอบ 8-bit BGM แล้ว' : '🎵 ปิดเพลงประกอบ BGM แล้ว', 'info');
+        });
+        this.btnPhoto.addEventListener('click', () => this.engine.captureParkPhoto());
+        this.btnVisitLike.addEventListener('click', () => this.engine.toggleLikeVisitedPark());
+        this.btnVisitExit.addEventListener('click', () => this.engine.exitVisitMode());
+        // Attach Minimap & collapse toggle
+        this.engine.attachMinimap(this.elMinimapCanvas);
+        if (window.innerWidth < 768) {
+            this.elMinimapWrap.classList.add('collapsed');
+            this.btnMinimapToggle.textContent = '+';
+        }
+        this.btnMinimapToggle.addEventListener('click', () => {
+            const collapsed = this.elMinimapWrap.classList.toggle('collapsed');
+            this.btnMinimapToggle.textContent = collapsed ? '+' : '–';
+        });
         // Account & Auth Modal
         this.btnAccount.addEventListener('click', async () => {
             this.engine.audio.playClick();
@@ -223,6 +257,7 @@ export class UIManager {
         }, { passive: false });
         this.elInfoClose.addEventListener('click', () => {
             this.engine.selectedBuildingId = null;
+            this.engine.selectedGuestId = null;
             this.updateSelectedBuilding(null);
         });
         // Category Tabs
@@ -287,12 +322,15 @@ export class UIManager {
         this.elQuestPanel.classList.toggle('hidden', this.activeDrawer !== 'quest');
         this.elFinancePanel.classList.toggle('hidden', this.activeDrawer !== 'finance');
         this.elAdminPanel.classList.toggle('hidden', this.activeDrawer !== 'admin');
+        this.elLeaderboardPanel.classList.toggle('hidden', this.activeDrawer !== 'leaderboard');
         this.btnStaff.classList.toggle('active', this.activeDrawer === 'staff');
         this.btnQuests.classList.toggle('active', this.activeDrawer === 'quest');
         this.btnFinance.classList.toggle('active', this.activeDrawer === 'finance');
         this.btnAdmin.classList.toggle('active', this.activeDrawer === 'admin');
+        this.btnLeaderboard.classList.toggle('active', this.activeDrawer === 'leaderboard');
         if (this.activeDrawer !== 'none' && window.innerWidth < 900) {
             this.engine.selectedBuildingId = null;
+            this.engine.selectedGuestId = null;
             this.elInfoCard.classList.add('hidden');
         }
         if (this.activeDrawer === 'staff')
@@ -303,6 +341,89 @@ export class UIManager {
             this.renderFinancePanel();
         if (this.activeDrawer === 'admin')
             this.renderAdminPanel();
+        if (this.activeDrawer === 'leaderboard')
+            this.renderLeaderboardPanel();
+    }
+    async renderLeaderboardPanel() {
+        this.elLeaderboardBody.innerHTML = `<div class="empty-note">⏳ กำลังโหลดอันดับโลกจาก Supabase...</div>`;
+        const entries = await fetchLeaderboard(15);
+        if (entries.length === 0) {
+            this.elLeaderboardBody.innerHTML = `<div class="empty-note">ยังไม่มีสวนสนุกที่บันทึกขึ้นคลาวด์ — กดปุ่ม 💾 เซฟ เพื่อขึ้นอันดับโลกคนแรกเลย!</div>`;
+            return;
+        }
+        this.elLeaderboardBody.innerHTML = entries
+            .map((e, idx) => {
+            const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+            const isMe = this.engine.currentUser?.username === e.username;
+            return `
+        <div class="staff-row${isMe ? ' owned-plot' : ''}">
+          <div class="staff-row-main">
+            <span class="staff-avatar sm" style="background:${idx < 3 ? '#ffe38f' : '#e5cfa0'}">${medal}</span>
+            <div class="staff-row-info">
+              <strong>${e.username}${e.role === 'admin' ? ' 👑' : ''}${isMe ? ' (คุณ)' : ''}</strong>
+              <span>★${e.starRating} • 🎢 ${e.buildingCount} ชิ้น • ❤️ ${e.likesCount}</span>
+            </div>
+          </div>
+          ${!isMe
+                ? `<button class="pixel-btn xs-btn good-btn" data-visit="${e.username}">👀 เยี่ยมชมสวน</button>`
+                : ''}
+        </div>`;
+        })
+            .join('');
+        this.elLeaderboardBody.querySelectorAll('[data-visit]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const target = btn.dataset.visit;
+                this.openDrawer('none');
+                await this.engine.visitPlayerPark(target);
+            });
+        });
+    }
+    updateVisitUI(visit) {
+        this.elVisitBanner.classList.toggle('hidden', !visit);
+        this.elBottomTray.classList.toggle('hidden', Boolean(visit));
+        if (visit) {
+            this.elVisitOwnerName.textContent = `${visit.username} (★${visit.starRating})`;
+            this.btnVisitLike.textContent = `${visit.liked ? '❤️' : '🤍'} ถูกใจ (${visit.likesCount})`;
+            this.btnVisitLike.classList.toggle('active', visit.liked);
+        }
+    }
+    updateSelectedGuest(g) {
+        if (!g) {
+            if (!this.engine.selectedBuildingId)
+                this.elInfoCard.classList.add('hidden');
+            return;
+        }
+        this.elInfoTitle.textContent = `${g.isVip ? '🌟 ' : '😊 '}${g.name}`;
+        const stateLabels = {
+            entering: 'เพิ่งเดินเข้าประตู',
+            wandering: 'กำลังเดินเที่ยวชมสวน',
+            walking_to_target: 'กำลังเดินไปเครื่องเล่น/ร้านค้า',
+            queuing: 'กำลังยืนต่อแถวรอคิว',
+            using_building: 'กำลังเล่นเครื่องเล่น/ใช้บริการ',
+            leaving: 'กำลังเดินกลับบ้าน',
+        };
+        const thought = this.engine.sim.getGuestThought(g);
+        const bar = (val, col) => `<div class="condition-track" style="margin-bottom:4px"><div class="condition-fill" style="width:${Math.round(val)}%;background:${col}"></div></div>`;
+        this.elInfoBody.innerHTML = `
+      <div class="guest-thought">💬 "${thought}"</div>
+      <div class="info-badge-row">
+        <span class="badge badge-ok">${stateLabels[g.state] ?? g.state}</span>
+        ${g.isVip ? `<span class="badge badge-gold">🌟 นักรีวิว VIP</span>` : ''}
+        ${g.hasUmbrella ? `<span class="badge badge-sky">☔ มีร่มกันฝน</span>` : ''}
+      </div>
+      <div class="info-grid">
+        <div><span>ความสุข</span><strong>${Math.round(g.happiness)}%</strong></div>
+        ${bar(g.happiness, '#52b788')}
+        <div><span>ความสนุก</span><strong>${Math.round(g.fun)}%</strong></div>
+        ${bar(g.fun, '#4aa8e0')}
+        <div><span>พลังงาน</span><strong>${Math.round(g.energy)}%</strong></div>
+        ${bar(g.energy, '#f4b942')}
+        <div><span>ความหิว</span><strong>${Math.round(g.hunger)}%</strong></div>
+        ${bar(g.hunger, '#e45750')}
+        <div><span>เล่นเครื่องเล่นแล้ว:</span><strong>${g.ridesTaken} ครั้ง</strong></div>
+      </div>
+    `;
+        this.elInfoCard.classList.remove('hidden');
     }
     async renderAdminPanel() {
         this.elAdminBody.innerHTML = `<div class="empty-note">⏳ กำลังโหลดข้อมูลบัญชีจาก Supabase...</div>`;
@@ -334,6 +455,10 @@ export class UIManager {
         <button id="adm-night" class="pixel-btn sm-btn">🌙 กลางคืน</button>
         <button id="adm-vip" class="pixel-btn sm-btn">🌟 เสก VIP เข้าสวน</button>
         <button id="adm-fireworks" class="pixel-btn sm-btn">🎆 ยิงพลุชุดใหญ่</button>
+        <button id="adm-parade" class="pixel-btn sm-btn">🎊 เริ่มพาเหรด</button>
+        <button id="adm-sakura" class="pixel-btn sm-btn">🌸 ฤดูซากุระ</button>
+        <button id="adm-songkran" class="pixel-btn sm-btn">💦 สงกรานต์</button>
+        <button id="adm-halloween" class="pixel-btn sm-btn">🎃 ฮาโลวีน</button>
       </div>
       <div class="section-label">บัญชีผู้ใช้ทั้งหมดใน Supabase (${accounts.length})</div>
       <div class="staff-roster">${accountRows}</div>
@@ -351,6 +476,10 @@ export class UIManager {
         document.getElementById('adm-night')?.addEventListener('click', () => this.engine.sim.adminSetTimeOfDay(0.76, 'กลางคืน'));
         document.getElementById('adm-vip')?.addEventListener('click', () => this.engine.sim.adminSpawnVip());
         document.getElementById('adm-fireworks')?.addEventListener('click', () => this.engine.sim.launchFireworks(8));
+        document.getElementById('adm-parade')?.addEventListener('click', () => this.engine.sim.startParade(true));
+        document.getElementById('adm-sakura')?.addEventListener('click', () => this.engine.sim.adminSetSeason('sakura'));
+        document.getElementById('adm-songkran')?.addEventListener('click', () => this.engine.sim.adminSetSeason('songkran'));
+        document.getElementById('adm-halloween')?.addEventListener('click', () => this.engine.sim.adminSetSeason('halloween'));
         this.elAdminBody.querySelectorAll('[data-del-user]').forEach((btn) => {
             btn.addEventListener('click', async () => {
                 const uname = btn.dataset.delUser;
@@ -652,6 +781,17 @@ export class UIManager {
               <span class="hire-plus">จุดพลุ</span>
             </div>
           </button>
+
+          <button id="btn-parade-show" class="staff-hire-card">
+            <div class="staff-hire-top">
+              <span class="staff-avatar" style="background:#9b6ef3">🎊</span>
+              <div class="staff-hire-meta">
+                <strong>จัดขบวนพาเหรดเทศกาล</strong>
+                <span class="staff-wage">฿120 • ขบวนรถแห่ลูกโป่งเดินรอบสวน โปรยคอนเฟตติ!</span>
+              </div>
+              <span class="hire-plus">เริ่ม</span>
+            </div>
+          </button>
         </div>
       `;
             document.getElementById('btn-ad-flyers')?.addEventListener('click', () => {
@@ -664,6 +804,9 @@ export class UIManager {
             });
             document.getElementById('btn-fireworks-show')?.addEventListener('click', () => {
                 this.engine.triggerFireworks();
+            });
+            document.getElementById('btn-parade-show')?.addEventListener('click', () => {
+                this.engine.startParade();
             });
             return;
         }
@@ -717,9 +860,17 @@ export class UIManager {
         this.elClean.textContent = `${stats.cleanliness}%`;
         this.elClean.parentElement?.classList.toggle('warn-pill', stats.cleanliness < 70);
         this.elHappy.textContent = `${stats.satisfaction}%`;
-        // Weather & Time of Day Icon
+        // Weather, Season & Time of Day Icon
+        const seasonTag = stats.season === 'sakura'
+            ? '🌸'
+            : stats.season === 'songkran'
+                ? '💦'
+                : stats.season === 'halloween'
+                    ? '🎃'
+                    : '';
         this.elEnvIcon.textContent =
-            stats.weather === 'rainy' ? '🌧️' : stats.isNight ? '🌙' : stats.timeOfDay > 0.54 ? '🌇' : '☀️';
+            (stats.weather === 'rainy' ? '🌧️' : stats.isNight ? '🌙' : stats.timeOfDay > 0.54 ? '🌇' : '☀️') +
+                seasonTag;
         this.elDay.textContent = `วันที่ ${stats.day}`;
         this.elUpkeepBar.style.width = `${Math.round(stats.upkeepProgress * 100)}%`;
         this.elStaffCountBadge.textContent = String(stats.staffCount);
@@ -800,21 +951,29 @@ export class UIManager {
             `<p class="info-desc">${def.description}</p>`,
             badges.length ? `<div class="info-badge-row">${badges.join(' ')}</div>` : '',
         ];
+        // Ride Condition, Upgrade Lv.1-3 & Repair section
         if (def.category === 'ride') {
             const pct = Math.round(b.condition);
             const barColor = b.broken || pct < 25 ? '#e45750' : pct < 55 ? '#f4b942' : '#52b788';
+            const upgCost = this.engine.sim.getUpgradeCost(b);
+            const canEdit = !this.engine.visitState;
             rows.push(`
         <div class="condition-box">
           <div class="condition-head">
-            <span>สภาพเครื่องเล่น</span>
-            <strong>${b.broken ? 'เสีย (0%)' : `${pct}%`}</strong>
+            <span>ระดับ: <strong>Lv.${b.level}/3 ${'★'.repeat(b.level)}</strong></span>
+            <strong>${b.broken ? 'เสีย (0%)' : `สภาพ ${pct}%`}</strong>
           </div>
           <div class="condition-track">
             <div class="condition-fill" style="width:${pct}%;background:${barColor}"></div>
           </div>
-          ${b.broken || pct < 80
-                ? `<button id="info-btn-repair" class="pixel-btn sm-btn repair-btn">🔧 ซ่อมด่วน (฿50)</button>`
+          <div class="info-actions">
+            ${canEdit && b.level < 3
+                ? `<button id="info-btn-upgrade" class="pixel-btn sm-btn good-btn">⬆️ อัป Lv.${b.level + 1} (฿${upgCost.toLocaleString()})</button>`
                 : ''}
+            ${canEdit && (b.broken || pct < 80)
+                ? `<button id="info-btn-repair" class="pixel-btn sm-btn repair-btn">🔧 ซ่อมด่วน ฿50</button>`
+                : ''}
+          </div>
         </div>
       `);
         }
@@ -839,7 +998,8 @@ export class UIManager {
         if (def.upkeep > 0)
             rows.push(`<div><span>ค่าบำรุงรักษา:</span><strong>฿${def.upkeep}/วัน</strong></div>`);
         if (def.capacity > 0 && def.duration > 0) {
-            rows.push(`<div><span>กำลังใช้งาน:</span><strong>${b.occupants.length}/${def.capacity} คน</strong></div>`);
+            const effCap = this.engine.sim.getEffectiveCapacity(b);
+            rows.push(`<div><span>กำลังใช้งาน:</span><strong>${b.occupants.length}/${effCap} คน</strong></div>`);
             if (def.category === 'ride') {
                 const qInfo = this.engine.sim.rideQueues.get(b.id);
                 const qLen = qInfo?.queueTiles.length ?? 0;
@@ -865,6 +1025,7 @@ export class UIManager {
         this.elInfoCard.classList.remove('hidden');
         document.getElementById('price-minus')?.addEventListener('click', () => this.engine.adjustBuildingPrice(b.id, -5));
         document.getElementById('price-plus')?.addEventListener('click', () => this.engine.adjustBuildingPrice(b.id, 5));
+        document.getElementById('info-btn-upgrade')?.addEventListener('click', () => this.engine.upgradeBuilding(b.id));
         document.getElementById('info-btn-repair')?.addEventListener('click', () => this.engine.emergencyRepair(b.id));
         document.getElementById('info-btn-move')?.addEventListener('click', () => this.engine.startMovingSelected(b.id));
         document.getElementById('info-btn-del')?.addEventListener('click', () => this.engine.deleteSelected(b.id));

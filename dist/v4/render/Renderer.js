@@ -133,6 +133,9 @@ export class ParkRenderer {
         for (const s of sim.staff) {
             items.push({ kind: 'staff', sortY: s.y * TILE_SIZE, s });
         }
+        for (const p of sim.paradeUnits) {
+            items.push({ kind: 'parade', sortY: p.y * TILE_SIZE, p });
+        }
         items.sort((a, b) => a.sortY - b.sortY);
         for (const item of items) {
             if (item.kind === 'building') {
@@ -141,8 +144,11 @@ export class ParkRenderer {
             else if (item.kind === 'guest') {
                 this.drawGuest(item.g, sim.weather === 'rainy', sim.simTime);
             }
-            else {
+            else if (item.kind === 'staff') {
                 this.drawStaff(item.s, sim.simTime, patrolId === item.s.id);
+            }
+            else {
+                this.drawParadeUnit(item.p, sim.simTime);
             }
         }
         // 4. Hover Preview
@@ -189,10 +195,123 @@ export class ParkRenderer {
             ctx.restore();
         }
         ctx.restore();
-        // 9. Screen-Space Pixel Rain Overlay when raining!
+        // 9. Screen-Space Pixel Rain & Seasonal Ambient Particles!
         if (sim.weather === 'rainy') {
             this.drawRainOverlay(cw, ch, dpr, sim.simTime);
         }
+        if (sim.season !== 'normal') {
+            this.drawSeasonOverlay(cw, ch, dpr, sim.season, sim.simTime);
+        }
+    }
+    drawSeasonOverlay(cw, ch, dpr, season, simTime) {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        const count = 34;
+        const sz = Math.max(2, Math.round(3 * dpr));
+        for (let i = 0; i < count; i++) {
+            const driftX = season === 'sakura' ? 35 : season === 'halloween' ? -18 : 12;
+            const driftY = season === 'halloween' ? -26 : 44;
+            const sway = Math.sin(simTime * 2 + i * 1.7) * 18 * dpr;
+            const px0 = (((i * 251 + simTime * driftX * dpr + sway) % cw) + cw) % cw;
+            const py0 = (((i * 173 + simTime * driftY * dpr) % ch) + ch) % ch;
+            if (season === 'sakura') {
+                ctx.fillStyle = i % 2 === 0 ? '#ffb3cf' : '#ffe0ec';
+            }
+            else if (season === 'songkran') {
+                ctx.fillStyle = i % 2 === 0 ? '#6ef5ff' : '#ffffff';
+            }
+            else {
+                ctx.fillStyle = i % 2 === 0 ? '#ff9f43' : '#b87dff';
+            }
+            ctx.fillRect(Math.round(px0), Math.round(py0), sz, sz);
+        }
+        ctx.restore();
+    }
+    drawParadeUnit(p, simTime) {
+        const ctx = this.ctx;
+        const x = Math.round(p.x * TILE_SIZE);
+        const y = Math.round(p.y * TILE_SIZE);
+        const bob = Math.round(Math.abs(Math.sin(simTime * 10 + p.walkPhase)) * 2.5);
+        ctx.fillStyle = 'rgba(20, 18, 34, 0.35)';
+        ctx.fillRect(x - 10, y - 2, 20, 4);
+        const by = y - bob;
+        // Festive Parade Float Cart
+        ctx.fillStyle = '#191624';
+        ctx.fillRect(x - 10, by - 12, 20, 11);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(x - 9, by - 11, 18, 9);
+        ctx.fillStyle = '#ffe169';
+        ctx.fillRect(x - 8, by - 6, 16, 2);
+        // Floating parade balloon above cart!
+        const bx = x + Math.round(Math.sin(simTime * 5 + p.variant) * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x, by - 22, 1, 10);
+        ctx.fillStyle = '#191624';
+        ctx.fillRect(bx - 4, by - 29, 9, 8);
+        ctx.fillStyle = p.variant === 0 ? '#ff5983' : p.variant === 1 ? '#ffe169' : '#4ef0ff';
+        ctx.fillRect(bx - 3, by - 28, 7, 6);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bx - 2, by - 27, 2, 2);
+    }
+    renderMinimap(miniCanvas, sim, camera) {
+        const mctx = miniCanvas.getContext('2d');
+        if (!mctx)
+            return;
+        mctx.imageSmoothingEnabled = false;
+        const mw = miniCanvas.width;
+        const mh = miniCanvas.height;
+        const tw = mw / sim.grid.width;
+        const th = mh / sim.grid.height;
+        // Grass base
+        mctx.fillStyle = '#5da858';
+        mctx.fillRect(0, 0, mw, mh);
+        // Shade locked land plots
+        mctx.fillStyle = 'rgba(20, 36, 24, 0.55)';
+        for (const plot of LAND_PLOT_LIST) {
+            if (!sim.grid.unlockedPlots.has(plot.id)) {
+                mctx.fillRect(plot.x * tw, plot.y * th, plot.width * tw, plot.height * th);
+            }
+        }
+        // Buildings
+        for (const b of sim.grid.buildings.values()) {
+            const cat = CATALOG[b.type].category;
+            if (b.type === 'path')
+                mctx.fillStyle = '#ebd8b3';
+            else if (b.type === 'queue')
+                mctx.fillStyle = '#4aa8e0';
+            else if (b.type === 'entrance')
+                mctx.fillStyle = '#ffe169';
+            else if (b.broken)
+                mctx.fillStyle = Math.floor(sim.simTime * 4) % 2 === 0 ? '#ff3b3b' : '#ffffff';
+            else if (cat === 'ride')
+                mctx.fillStyle = '#e45750';
+            else if (cat === 'shop')
+                mctx.fillStyle = '#5ce1e6';
+            else
+                mctx.fillStyle = '#387a42';
+            mctx.fillRect(Math.floor(b.x * tw), Math.floor(b.y * th), Math.ceil(b.width * tw), Math.ceil(b.height * th));
+        }
+        // Litter dots
+        mctx.fillStyle = '#5c3c24';
+        for (const l of sim.litter) {
+            mctx.fillRect(Math.floor(l.x * tw), Math.floor(l.y * th), 2, 2);
+        }
+        // VIP blinking gold dot
+        for (const g of sim.guests) {
+            if (g.isVip) {
+                mctx.fillStyle = Math.floor(sim.simTime * 6) % 2 === 0 ? '#ffe169' : '#ffffff';
+                mctx.fillRect(Math.floor(g.x * tw) - 1, Math.floor(g.y * th) - 1, 4, 4);
+            }
+        }
+        // Camera viewport rectangle
+        const viewW = (this.canvas.width / (camera.zoom * (window.devicePixelRatio || 1)) / TILE_SIZE) * tw;
+        const viewH = (this.canvas.height / (camera.zoom * (window.devicePixelRatio || 1)) / TILE_SIZE) * th;
+        const vx = (camera.x / TILE_SIZE) * tw - viewW / 2;
+        const vy = (camera.y / TILE_SIZE) * th - viewH / 2;
+        mctx.strokeStyle = '#ffffff';
+        mctx.lineWidth = 1.5;
+        mctx.strokeRect(vx, vy, viewW, viewH);
     }
     drawDayNightAndLights(sim, mapW, mapH) {
         const ctx = this.ctx;
@@ -303,6 +422,16 @@ export class ParkRenderer {
             ctx.strokeRect(footX + 1, b.y * TILE_SIZE + 1, b.width * TILE_SIZE - 2, b.height * TILE_SIZE - 2);
         }
         const def = CATALOG[b.type];
+        // Upgrade Level Star Pips (Lv.2 / Lv.3)
+        if (b.level > 1 && !b.broken) {
+            const stars = '★'.repeat(b.level);
+            ctx.fillStyle = '#191624';
+            ctx.fillRect(footX + 2, drawY + 2, b.level * 7 + 4, 10);
+            ctx.fillStyle = '#ffe169';
+            ctx.font = 'bold 8px monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(stars, footX + 4, drawY + 10);
+        }
         // Theme Synergy Golden Star badge
         if (!b.broken && sim.hasThemeSynergy(b)) {
             const sx = footX + b.width * TILE_SIZE - 9;

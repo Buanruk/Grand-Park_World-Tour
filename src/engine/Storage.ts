@@ -1,4 +1,4 @@
-import { SaveData } from '../types.js';
+import { LeaderboardEntry, SaveData } from '../types.js';
 import { callSupabaseRpc } from './SupabaseClient.js';
 
 const DEFAULT_KEY = 'grand_park_world_tour_save_v3';
@@ -39,9 +39,10 @@ export function loadParkFromLocal(username?: string | null): SaveData | null {
 export async function saveParkToCloud(
   token: string | null,
   data: SaveData,
-  username?: string | null
+  username?: string | null,
+  starRating = 1,
+  guestCount = 0
 ): Promise<{ ok: boolean; syncedCloud: boolean }> {
-  // Always keep local backup
   const localOk = saveParkToLocal(data, username);
   if (!token) {
     return { ok: localOk, syncedCloud: false };
@@ -50,6 +51,8 @@ export async function saveParkToCloud(
     const res = await callSupabaseRpc<{ ok: boolean }>('park_save_game', {
       p_token: token,
       p_save_data: data,
+      p_star_rating: starRating,
+      p_guest_count: guestCount,
     });
     return { ok: res.ok || localOk, syncedCloud: Boolean(res.ok) };
   } catch {
@@ -75,4 +78,53 @@ export async function loadParkFromCloud(
     }
   }
   return { data: loadParkFromLocal(username), fromCloud: false };
+}
+
+export async function fetchLeaderboard(limit = 15): Promise<LeaderboardEntry[]> {
+  try {
+    const res = await callSupabaseRpc<{ ok: boolean; entries?: LeaderboardEntry[] }>(
+      'park_leaderboard',
+      { p_limit: limit }
+    );
+    return res.ok && Array.isArray(res.entries) ? res.entries : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchVisitPark(
+  targetUsername: string,
+  viewerToken: string | null
+): Promise<{
+  ok: boolean;
+  username?: string;
+  starRating?: number;
+  likesCount?: number;
+  liked?: boolean;
+  saveData?: SaveData;
+  reason?: string;
+}> {
+  try {
+    return await callSupabaseRpc('park_visit_park', {
+      p_target_username: targetUsername,
+      p_viewer_token: viewerToken,
+    });
+  } catch {
+    return { ok: false, reason: 'เชื่อมต่อ Supabase ไม่สำเร็จ' };
+  }
+}
+
+export async function toggleParkLike(
+  token: string | null,
+  targetUsername: string
+): Promise<{ ok: boolean; liked?: boolean; likesCount?: number; reason?: string }> {
+  if (!token) return { ok: false, reason: 'กรุณาเข้าสู่ระบบก่อนกดถูกใจ' };
+  try {
+    return await callSupabaseRpc('park_toggle_like', {
+      p_token: token,
+      p_target_username: targetUsername,
+    });
+  } catch {
+    return { ok: false, reason: 'เชื่อมต่อ Supabase ไม่สำเร็จ' };
+  }
 }

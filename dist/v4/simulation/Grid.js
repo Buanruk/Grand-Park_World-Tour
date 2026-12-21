@@ -135,6 +135,7 @@ export class ParkGrid {
             width,
             height,
             rotation,
+            level: options?.level ?? 1,
             price: options?.price ?? def.ticketPrice,
             condition: options?.condition ?? 100,
             broken: options?.broken ?? false,

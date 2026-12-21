@@ -13,9 +13,11 @@ import {
   MarketingType,
   MoodIcon,
   ParkStats,
+  ParadeUnit,
   QuestProgress,
   Rotation,
   SaveData,
+  SeasonEvent,
   StaffMember,
   StaffType,
   WeatherType,
@@ -95,14 +97,16 @@ export class ParkSimulation {
   readonly litter: LitterItem[] = [];
   readonly floatingTexts: FloatingText[] = [];
   readonly fireworks: FireworkParticle[] = [];
+  readonly paradeUnits: ParadeUnit[] = [];
 
   money = STARTING_MONEY;
   isAdmin = false;
   loanBalance = 0;
   admissionFee = 15;
   day = 1;
-  timeOfDay = 0.15; // starts in sunny morning
+  timeOfDay = 0.15;
   weather: WeatherType = 'sunny';
+  season: SeasonEvent = 'normal';
   upkeepTimer = 0;
   totalEarned = 0;
   totalUpkeepPaid = 0;
@@ -141,6 +145,8 @@ export class ParkSimulation {
     this.litter.length = 0;
     this.floatingTexts.length = 0;
     this.fireworks.length = 0;
+    this.paradeUnits.length = 0;
+    this.season = 'normal';
 
     this.money = this.isAdmin ? 999999999 : STARTING_MONEY;
     this.loanBalance = 0;
@@ -330,6 +336,120 @@ export class ParkSimulation {
       b.broken = false;
     }
     this.events.onToast?.('👑 Admin: กวาดขยะและซ่อมเครื่องเล่นทั้งหมด 100% แล้ว!', 'good');
+  }
+
+  adminSetSeason(season: SeasonEvent): void {
+    this.season = season;
+    const labels: Record<SeasonEvent, string> = {
+      normal: '☀️ ฤดูปกติ',
+      sakura: '🌸 เทศกาลซากุระบาน (โซนญี่ปุ่น +30%)',
+      songkran: '💦 เทศกาลสงกรานต์ (โซนไทย/สวนน้ำ x2)',
+      halloween: '🎃 คืนฮาโลวีน (บ้านผีสิง/รถไฟเหาะ +35%)',
+    };
+    this.events.onToast?.(`เปลี่ยนอีเวนต์ฤดูกาลเป็น ${labels[season]}`, 'good');
+  }
+
+  // ---- Ride Upgrade (Lv.1 -> Lv.3) ----
+
+  getEffectiveCapacity(b: BuildingInstance): number {
+    const def = CATALOG[b.type];
+    if (def.category !== 'ride') return def.capacity;
+    return def.capacity + (b.level - 1) * 2;
+  }
+
+  getUpgradeCost(b: BuildingInstance): number {
+    const def = CATALOG[b.type];
+    return Math.round(def.cost * (b.level === 1 ? 0.65 : 1.1));
+  }
+
+  upgradeBuilding(id: string): { ok: boolean; level?: number; reason?: string } {
+    const b = this.grid.buildings.get(id);
+    if (!b || CATALOG[b.type].category !== 'ride') {
+      return { ok: false, reason: 'อัปเกรดได้เฉพาะเครื่องเล่นเท่านั้น' };
+    }
+    if (b.level >= 3) {
+      return { ok: false, reason: 'เครื่องเล่นนี้ถึงระดับสูงสุด Lv.3 แล้ว' };
+    }
+    const cost = this.getUpgradeCost(b);
+    if (!this.spendMoney(cost)) {
+      return { ok: false, reason: `เงินไม่พออัปเกรด (ต้องการ ฿${cost.toLocaleString()})` };
+    }
+    b.level = (b.level + 1) as 1 | 2 | 3;
+    b.condition = 100;
+    b.broken = false;
+    this.todayExpenses += cost;
+    this.launchFireworks(3);
+    this.addFloatingText(b.x + b.width * 0.5, b.y, `⬆️ Lv.${b.level}!`, '#ffe169');
+    this.events.onToast?.(`⬆️ อัปเกรด "${CATALOG[b.type].name}" เป็น Lv.${b.level} แล้ว! จุคนเพิ่มและทนทานขึ้น`, 'good');
+    return { ok: true, level: b.level };
+  }
+
+  // ---- Park Parade ----
+
+  startParade(free = false): { ok: boolean; reason?: string } {
+    if (this.paradeUnits.length > 0) {
+      return { ok: false, reason: 'ขบวนพาเหรดกำลังเดินอยู่ในสวนแล้ว!' };
+    }
+    if (this.reachablePaths.size < 5) {
+      return { ok: false, reason: 'ต้องมีทางเดินเชื่อมประตูทางเข้าอย่างน้อย 5 ช่องเพื่อเดินพาเหรด' };
+    }
+    const cost = 120;
+    if (!free && !this.spendMoney(cost)) {
+      return { ok: false, reason: `เงินไม่พอจัดขบวนพาเหรด (ต้องการ ฿${cost})` };
+    }
+    if (!free) this.todayExpenses += cost;
+
+    // Build a scenic route out to a distant reachable path tile and back to the entrance!
+    const tiles = Array.from(this.reachablePaths).map((k) => this.grid.keyToPoint(k));
+    tiles.sort((a, b) => {
+      const da = Math.hypot(a.x - ENTRANCE_GATE_TILE.x, a.y - ENTRANCE_GATE_TILE.y);
+      const db = Math.hypot(b.x - ENTRANCE_GATE_TILE.x, b.y - ENTRANCE_GATE_TILE.y);
+      return db - da;
+    });
+    const farTile = tiles[Math.floor(Math.random() * Math.min(4, tiles.length))];
+    const outPath = findPath(this.grid, ENTRANCE_GATE_TILE, farTile, false) ?? [];
+    const backPath = findPath(this.grid, farTile, ENTRANCE_GATE_TILE, false) ?? [];
+    const fullRoute = [...outPath, ...backPath];
+    if (fullRoute.length < 2) {
+      return { ok: false, reason: 'เส้นทางพาเหรดสั้นเกินไป' };
+    }
+
+    const colors = ['#ff5983', '#ffe169', '#4ef0ff'];
+    for (let i = 0; i < 3; i++) {
+      this.paradeUnits.push({
+        id: `parade_${Date.now()}_${i}`,
+        x: ENTRANCE_GATE_TILE.x + 0.5,
+        y: ENTRANCE_GATE_TILE.y + 0.5 - i * 0.45,
+        path: [...fullRoute],
+        pathIndex: 0,
+        color: colors[i],
+        variant: i as 0 | 1 | 2,
+        facing: 1,
+        walkPhase: i * 1.4,
+        cheerCooldown: 0.4 + i * 0.3,
+      });
+    }
+
+    this.events.onFireworks?.();
+    this.events.onToast?.('🎊 ขบวนพาเหรดเทศกาลเริ่มเดินแล้ว! ลูกค้าทั้งสวนตื่นเต้นสุดๆ', 'good');
+    return { ok: true };
+  }
+
+  getGuestThought(g: Guest): string {
+    if (g.isVip) {
+      return g.happiness >= 70
+        ? 'สวนสนุกนี้ประทับใจมาก! เตรียมให้รีวิว 5 ดาวเลย 🌟'
+        : 'กำลังตรวจคุณภาพสวน... อยากให้สะอาดและมีเครื่องเล่นเพิ่มอีกหน่อย';
+    }
+    if (this.weather === 'rainy' && !g.hasUmbrella) return 'ฝนตกเปียกหมดเลย! อยากหาร้านซื้อร่มจัง ☔';
+    if (this.countLitterNear(g.x, g.y, 2.5) > 0) return 'แถวนี้มีขยะหล่นอยู่ น่าจะมีภารโรงมาเก็บนะ 🧹';
+    if (g.hunger > 68) return 'ท้องร้องแล้ว อยากหาของอร่อยๆ กินจัง 🍔';
+    if (g.energy < 28) return 'เดินเยอะแล้วเริ่มเหนื่อย อยากนั่งพักบนม้านั่ง 🪑';
+    if (g.state === 'queuing') return 'กำลังต่อแถวรอเล่นเครื่องเล่น ตื่นเต้นจัง! 🎢';
+    if (g.state === 'using_building') return 'กำลังสนุกสุดเหวี่ยงไปเลย! 🎉';
+    if (g.happiness >= 82) return 'สวนสนุกนี้สวยและสนุกมาก อยากกลับมาอีก! ♥';
+    if (g.fun < 32) return 'เริ่มเบื่อแล้ว อยากลองเล่นเครื่องเล่นใหม่ๆ ดูบ้าง';
+    return 'บรรยากาศดีจัง กำลังเดินเที่ยวชมรอบสวน 🎡';
   }
 
   // ---- Building Placement / Move / Delete / Pricing ----
@@ -1020,6 +1140,23 @@ export class ParkSimulation {
       this.todayIncome = 0;
       this.todayExpenses = 0;
       this.day += 1;
+      // Rotate seasonal event every 3 days & launch festive parade!
+      if (this.day % 3 === 0) {
+        const cycle: SeasonEvent[] = ['normal', 'sakura', 'songkran', 'halloween'];
+        this.season = cycle[Math.floor(this.day / 3) % cycle.length];
+        if (this.season !== 'normal') {
+          const names: Record<SeasonEvent, string> = {
+            normal: '',
+            sakura: '🌸 เข้าสู่เทศกาลซากุระบาน! โซนญี่ปุ่นรับโบนัสรายได้ +30%',
+            songkran: '💦 เข้าสู่เทศกาลสงกรานต์! โซนไทยและสวนน้ำคนแห่เข้า x2',
+            halloween: '🎃 เข้าสู่เทศกาลฮาโลวีน! บ้านผีสิงและรถไฟเหาะรับโบนัส +35%',
+          };
+          this.events.onToast?.(names[this.season], 'good');
+        }
+        if (this.paradeUnits.length === 0 && this.reachablePaths.size >= 6) {
+          this.startParade(true);
+        }
+      }
       this.checkStarProgression();
     }
 
@@ -1072,6 +1209,54 @@ export class ParkSimulation {
     // 8. Update Staff
     for (const s of this.staff) {
       this.updateStaff(s, dt);
+    }
+
+    // 8.5 Update Parade Units
+    for (let i = this.paradeUnits.length - 1; i >= 0; i--) {
+      const pu = this.paradeUnits[i];
+      if (pu.pathIndex >= pu.path.length) {
+        this.paradeUnits.splice(i, 1);
+        continue;
+      }
+      const next = pu.path[pu.pathIndex];
+      const tx = next.x + 0.5;
+      const ty = next.y + 0.5;
+      const dx = tx - pu.x;
+      const dy = ty - pu.y;
+      const dist = Math.hypot(dx, dy);
+      const step = 1.45 * dt;
+      if (Math.abs(dx) > 0.01) pu.facing = dx >= 0 ? 1 : -1;
+      pu.walkPhase += dt * 10;
+      if (dist <= step) {
+        pu.x = tx;
+        pu.y = ty;
+        pu.pathIndex++;
+      } else {
+        pu.x += (dx / dist) * step;
+        pu.y += (dy / dist) * step;
+      }
+      pu.cheerCooldown -= dt;
+      if (pu.cheerCooldown <= 0) {
+        pu.cheerCooldown = 1.1;
+        // Toss colorful pixel confetti & cheer nearby guests!
+        this.fireworks.push({
+          x: pu.x,
+          y: pu.y - 0.6,
+          vx: (Math.random() - 0.5) * 1.8,
+          vy: -1.6 - Math.random(),
+          color: pu.color,
+          life: 0,
+          maxLife: 0.9,
+          size: 3,
+        });
+        for (const g of this.guests) {
+          if (Math.hypot(g.x - pu.x, g.y - pu.y) <= 3.5) {
+            g.happiness = Math.min(100, g.happiness + 10);
+            g.fun = Math.min(100, g.fun + 8);
+            this.setGuestMood(g, 'happy', 2.6);
+          }
+        }
+      }
     }
 
     // 9. Update Fireworks Particles
@@ -1152,7 +1337,8 @@ export class ParkSimulation {
       if (def.category !== 'ride') continue;
 
       if (!b.broken) {
-        const wearRate = b.occupants.length > 0 ? 0.68 : 0.1;
+        const durabilityFactor = 1 - (b.level - 1) * 0.25;
+        const wearRate = (b.occupants.length > 0 ? 0.68 : 0.1) * durabilityFactor;
         b.condition = Math.max(0, b.condition - wearRate * dt);
         if (b.condition <= 0) {
           this.triggerRideBreakdown(b);
@@ -1168,7 +1354,7 @@ export class ParkSimulation {
         }
       }
 
-      if (!b.broken && b.queueGuestIds.length > 0 && b.occupants.length < def.capacity) {
+      if (!b.broken && b.queueGuestIds.length > 0 && b.occupants.length < this.getEffectiveCapacity(b)) {
         const info = this.rideQueues.get(b.id);
         const frontTile = info?.queueTiles[0];
         const frontGuest = this.guests.find((x) => x.id === b.queueGuestIds[0]);
@@ -1440,7 +1626,7 @@ export class ParkSimulation {
             g.pathIndex = 0;
             return false;
           }
-        } else if (b.occupants.length < def.capacity) {
+        } else if (b.occupants.length < this.getEffectiveCapacity(b)) {
           b.occupants.push(g.id);
           g.state = 'using_building';
           g.useTimer = def.duration;
@@ -1603,7 +1789,7 @@ export class ParkSimulation {
           if (b.queueGuestIds.length >= maxQueueCap) continue;
           targets = qInfo.entryPathTiles;
         } else {
-          if (b.occupants.length >= def.capacity) continue;
+          if (b.occupants.length >= this.getEffectiveCapacity(b)) continue;
           targets = this.grid.getAdjacentPathTiles(b).filter((p) => this.isTileReachable(p.x, p.y, false));
         }
       } else {
@@ -1641,7 +1827,12 @@ export class ParkSimulation {
         else if (!g.hasUmbrella) score *= 0.55;
       }
 
+      if (this.season === 'sakura' && def.theme === 'japan') score *= 1.35;
+      else if (this.season === 'songkran' && (def.theme === 'thai' || def.theme === 'water')) score *= 1.6;
+      else if (this.season === 'halloween' && (b.type === 'haunted_temple' || b.type.includes('coaster'))) score *= 1.4;
+
       if (synergy) score *= 1.22;
+      if (b.level > 1) score *= 1 + (b.level - 1) * 0.15;
       score *= priceMult;
       if (g.recentBuildings.includes(b.id)) score *= 0.3;
 
@@ -1712,13 +1903,19 @@ export class ParkSimulation {
       }
 
       if (b.price > 0) {
-        this.money += b.price;
-        this.todayIncome += b.price;
-        this.totalEarned += b.price;
-        b.totalRevenue += b.price;
+        let seasonMult = 1;
+        if (this.season === 'sakura' && def.theme === 'japan') seasonMult = 1.3;
+        else if (this.season === 'songkran' && (def.theme === 'thai' || def.theme === 'water')) seasonMult = 1.25;
+        else if (this.season === 'halloween' && (b.type === 'haunted_temple' || b.type.includes('coaster'))) seasonMult = 1.35;
+        const levelMult = 1 + (b.level - 1) * 0.2;
+        const earned = Math.round(b.price * seasonMult * levelMult);
+        this.money += earned;
+        this.todayIncome += earned;
+        this.totalEarned += earned;
+        b.totalRevenue += earned;
         b.totalVisits += 1;
-        this.addFloatingText(b.x + b.width * 0.5, b.y + 0.1, `+฿${b.price}`, '#9cf7a8');
-        this.events.onEarnMoney?.(b.price, def.name);
+        this.addFloatingText(b.x + b.width * 0.5, b.y + 0.1, `+฿${earned}`, '#9cf7a8');
+        this.events.onEarnMoney?.(earned, def.name);
       } else {
         b.totalVisits += 1;
       }
@@ -2117,6 +2314,8 @@ export class ParkSimulation {
       timeOfDay: this.timeOfDay,
       isNight: this.isNight(),
       weather: this.weather,
+      season: this.season,
+      paradeActive: this.paradeUnits.length > 0,
       upkeepProgress: Math.min(1, this.upkeepTimer / DAY_CYCLE_SECONDS),
       upkeepPerCycle: buildingUpkeep + staffWages + loanInterest,
       staffWagesPerCycle: staffWages,
@@ -2179,6 +2378,7 @@ export class ParkSimulation {
         x: b.x,
         y: b.y,
         rotation: b.rotation,
+        level: b.level,
         price: b.price,
         condition: b.condition,
         broken: b.broken,
@@ -2211,6 +2411,8 @@ export class ParkSimulation {
     this.litter.length = 0;
     this.floatingTexts.length = 0;
     this.fireworks.length = 0;
+    this.paradeUnits.length = 0;
+    this.season = 'normal';
     this.claimedQuests.clear();
 
     this.money = typeof data.money === 'number' ? data.money : STARTING_MONEY;
@@ -2247,6 +2449,7 @@ export class ParkSimulation {
 
       this.grid.placeBuilding(item.type, bx, by, {
         rotation: item.rotation ?? 0,
+        level: item.level ?? 1,
         forcedId: item.id,
         price: item.price,
         condition: item.condition ?? 100,

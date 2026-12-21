@@ -143,6 +143,7 @@ export class ParkGrid {
     y: number,
     options?: {
       rotation?: Rotation;
+      level?: 1 | 2 | 3;
       forcedId?: string;
       price?: number;
       condition?: number;
@@ -172,6 +173,7 @@ export class ParkGrid {
       width,
       height,
       rotation,
+      level: options?.level ?? 1,
       price: options?.price ?? def.ticketPrice,
       condition: options?.condition ?? 100,
       broken: options?.broken ?? false,

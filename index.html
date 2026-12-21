@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@500;700&family=Silkscreen:wght@400;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/ui/styles.css?v=3" />
+    <link rel="stylesheet" href="./src/ui/styles.css?v=4" />
   </head>
   <body>
     <div id="app">
@@ -75,19 +75,24 @@
             <button id="btn-admin" class="pixel-btn sm-btn admin-btn panel-toggle-btn hidden" title="แผงจัดการระบบ Admin">
               👑 <span class="btn-label">Admin</span>
             </button>
+            <button id="btn-leaderboard" class="pixel-btn sm-btn panel-toggle-btn" title="กระดานอันดับโลก & เยี่ยมชมสวนเพื่อน">
+              🌐 <span class="btn-label">อันดับโลก</span>
+            </button>
             <button id="btn-quests" class="pixel-btn sm-btn panel-toggle-btn" title="ภารกิจและเรตติ้ง 1-5 ดาว">
               🏆 <span class="btn-label">ภารกิจ</span>
               <span id="quest-badge" class="mini-badge hidden">0</span>
             </button>
-            <button id="btn-finance" class="pixel-btn sm-btn panel-toggle-btn" title="การเงิน โฆษณา พลุ และขยายที่ดิน">
+            <button id="btn-finance" class="pixel-btn sm-btn panel-toggle-btn" title="การเงิน โฆษณา พาเหรด พลุ และขยายที่ดิน">
               📊 <span class="btn-label">การเงิน/ที่ดิน</span>
             </button>
             <button id="btn-staff" class="pixel-btn sm-btn staff-btn panel-toggle-btn" title="จัดการพนักงานและเขตเดิน">
               👷 <span class="btn-label">พนักงาน</span>
               <span id="staff-count-badge" class="mini-badge">0</span>
             </button>
-            <button id="btn-mute" class="pixel-btn icon-btn" title="เปิด/ปิดเสียง 8-bit">🔊</button>
-            <button id="btn-save" class="pixel-btn sm-btn" title="บันทึกลงเบราว์เซอร์">
+            <button id="btn-bgm" class="pixel-btn icon-btn" title="เปิด/ปิดเพลงประกอบ 8-bit BGM">🎵</button>
+            <button id="btn-mute" class="pixel-btn icon-btn" title="เปิด/ปิดเสียงเอฟเฟกต์">🔊</button>
+            <button id="btn-photo" class="pixel-btn icon-btn" title="ถ่ายรูปสวนสนุกเป็นไฟล์ PNG">📸</button>
+            <button id="btn-save" class="pixel-btn sm-btn" title="บันทึกขึ้นคลาวด์ Supabase">
               💾<span class="btn-label"> เซฟ</span>
             </button>
             <button id="btn-load" class="pixel-btn sm-btn" title="โหลดเซฟล่าสุด">
@@ -158,6 +163,26 @@
         <div id="finance-body" class="finance-body"></div>
       </aside>
 
+      <!-- Visit Friend Park Banner -->
+      <div id="visit-banner" class="pixel-panel hidden">
+        <div class="patrol-banner-text">
+          👀 กำลังเยี่ยมชมสวนของ <strong id="visit-owner-name">-</strong>
+        </div>
+        <div class="patrol-banner-actions">
+          <button id="btn-visit-like" class="pixel-btn sm-btn">🤍 ถูกใจ (0)</button>
+          <button id="btn-visit-exit" class="pixel-btn sm-btn good-btn">🏠 กลับสวนของฉัน</button>
+        </div>
+      </div>
+
+      <!-- Global Leaderboard & Visit Parks Drawer -->
+      <aside id="leaderboard-panel" class="pixel-panel side-drawer hidden">
+        <div class="info-header">
+          <strong>🌐 กระดานอันดับโลก & เยี่ยมชมสวน</strong>
+          <button id="leaderboard-close" class="pixel-btn xs-btn">✕</button>
+        </div>
+        <div id="leaderboard-body" class="leaderboard-body"></div>
+      </aside>
+
       <!-- Admin System Management Drawer -->
       <aside id="admin-panel" class="pixel-panel side-drawer hidden">
         <div class="info-header">
@@ -219,6 +244,15 @@
         <button id="btn-center" class="pixel-btn thumb-btn" title="จัดกล้องกึ่งกลาง">⌖</button>
       </div>
 
+      <!-- Interactive Pixel Minimap -->
+      <div id="minimap-wrap" class="pixel-panel">
+        <div class="minimap-header">
+          <span>🗺️ มินิแมพ</span>
+          <button id="btn-minimap-toggle" class="pixel-btn xs-btn" title="ซ่อน/แสดงมินิแมพ">–</button>
+        </div>
+        <canvas id="minimap-canvas" width="128" height="96"></canvas>
+      </div>
+
       <!-- PC Controls Hint -->
       <div id="controls-hint" class="pixel-chip">
         🖱️ คลิกขวา / Space+ลาก แพนกล้อง • ลูกกลิ้งซูม • 1-9 เลือกของ • R หมุน • ESC ยกเลิก
@@ -268,6 +302,6 @@
       </footer>
     </div>
 
-    <script type="module" src="./dist/v3/main.js"></script>
+    <script type="module" src="./dist/v4/main.js"></script>
   </body>
 </html>

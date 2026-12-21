@@ -1306,6 +1306,68 @@ body,
   width: 100%;
 }
 
+/* Visit Banner, Guest Thought & Interactive Minimap */
+#visit-banner {
+  position: fixed;
+  top: calc(64px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  z-index: 28;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100vw - 20px);
+  background: #e1f5fe;
+}
+
+.guest-thought {
+  background: #fff9db;
+  border: 2px solid var(--border-dark);
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4a2e14;
+  margin-bottom: 8px;
+  line-height: 1.4;
+}
+
+#minimap-wrap {
+  position: fixed;
+  left: calc(10px + var(--safe-left));
+  bottom: calc(184px + var(--safe-bottom));
+  padding: 4px;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+#minimap-wrap.collapsed #minimap-canvas {
+  display: none;
+}
+
+.minimap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+#minimap-canvas {
+  display: block;
+  width: 128px;
+  height: 96px;
+  border: 2px solid var(--border-dark);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: pointer;
+}
+
 /* ---- Responsive Breakpoints ---- */
 
 @media (max-width: 1180px) {

@@ -10,9 +10,11 @@ const engine = new GameEngine(canvas, {
     onToolChange: (tool) => ui?.updateToolUI(tool),
     onSpeedChange: (speed) => ui?.updateSpeedUI(speed),
     onSelectBuilding: (building) => ui?.updateSelectedBuilding(building),
+    onSelectGuest: (guest) => ui?.updateSelectedGuest(guest),
     onStaffChange: () => ui?.renderStaffRoster(),
     onWorldChange: () => ui?.onWorldChange(),
     onAuthChange: (user) => ui?.updateAuthUI(user),
+    onVisitChange: (visit) => ui?.updateVisitUI(visit),
     onToast: (message, kind) => ui?.showToast(message, kind),
 });
 ui = new UIManager(engine);
