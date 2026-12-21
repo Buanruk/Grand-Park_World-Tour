@@ -78,29 +78,45 @@ function buildSwingCarousel(b) {
     }
     registerSymmetric(b, 'swing_carousel', frames);
 }
-// 3. GO KARTS (3x2 & 2x3, 6 frames)
+// 3. REALISTIC 8-BIT GO-KARTS GRAND PRIX TRACK (3x2 & 2x3, 6 frames)
 function buildGoKarts(b) {
     const make = (vert) => {
         const w = vert ? TILE * 2 : TILE * 3;
-        const h = vert ? TILE * 3 + 8 : TILE * 2 + 8;
+        const h = vert ? TILE * 3 + 12 : TILE * 2 + 12;
         const frames = [];
-        const cx = w / 2, cy = h / 2 + 2;
+        const cx = Math.floor(w / 2), cy = Math.floor(h / 2) + 3;
         const pts = [];
         for (let i = 0; i < 18; i++) {
             const t = (i / 18) * Math.PI * 2;
-            pts.push({ x: Math.round(cx + Math.cos(t) * (vert ? 18 : 34)), y: Math.round(cy + Math.sin(t) * (vert ? 32 : 17)) });
+            pts.push({ x: Math.round(cx + Math.cos(t) * (vert ? 18 : 35)), y: Math.round(cy + Math.sin(t) * (vert ? 33 : 18)) });
         }
         for (let f = 0; f < 6; f++) {
             const [c, ctx] = createCanvas(w, h);
-            shadedBox(ctx, 3, 6, w - 6, h - 12, '#3c4252', '#646e85', '#1c1f29');
-            shadedBox(ctx, cx - (vert ? 8 : 18), cy - (vert ? 16 : 7), vert ? 16 : 36, vert ? 32 : 14, '#56a856', '#8ae889', '#2b5e36');
-            // Checkered finish line
-            ditherRect(ctx, cx - 3, h - 18, 6, 10, '#ffffff', '#191624');
-            // 3 Racing Go-Karts!
+            drawGroundShadow(ctx, cx, h - 7, w / 2 - 4, 6);
+            // Tire-barrier perimeter & dark asphalt racing circuit
+            shadedBox(ctx, 2, 6, w - 4, h - 12, '#353b4a', '#5d6780', '#181b24');
+            // Red/White F1 racing curbs around corners!
+            for (let rx = 6; rx < w - 8; rx += 6) {
+                px(ctx, rx, 7, 3, 2, '#e03b48');
+                px(ctx, rx + 3, 7, 3, 2, '#ffffff');
+                px(ctx, rx, h - 9, 3, 2, '#e03b48');
+                px(ctx, rx + 3, h - 9, 3, 2, '#ffffff');
+            }
+            // Lush green infield with pit-stop garage awning
+            const iw = vert ? 18 : 38;
+            const ih = vert ? 34 : 16;
+            shadedBox(ctx, cx - iw / 2, cy - ih / 2, iw, ih, '#56a856', '#8ae889', '#2b5e36');
+            shadedBox(ctx, cx - 8, cy - 5, 16, 10, '#d94b54', '#ff878f', '#6e192c');
+            px(ctx, cx - 6, cy - 3, 12, 2, '#ffffff');
+            // Checkered start/finish gantry arch!
+            ditherRect(ctx, cx - 3, h - 19, 6, 10, '#ffffff', '#191624');
+            px(ctx, cx - 4, h - 22, 8, 3, '#e03b48');
+            // 3 Racing Go-Karts with helmets & wheels!
             const kCols = ['#ff5978', '#ffe169', '#4ef0ff'];
             for (let k = 0; k < 3; k++) {
                 const pt = pts[(f * 3 + k * 6) % pts.length];
-                shadedBox(ctx, pt.x - 4, pt.y - 3, 9, 7, kCols[k], '#ffffff', '#291c2e');
+                shadedBox(ctx, pt.x - 5, pt.y - 3, 10, 7, kCols[k], '#ffffff', '#291c2e');
+                px(ctx, pt.x - 1, pt.y - 5, 3, 3, '#ffffff'); // racing helmet
             }
             frames.push(c);
         }
@@ -164,23 +180,33 @@ function buildCinema4D(b) {
     }
     registerSymmetric(b, 'cinema_4d', frames);
 }
-// 6. THAI LONGTAIL BOAT (3x2 & 2x3, 6 frames)
+// 6. REALISTIC 8-BIT THAI FLOATING MARKET LONGTAIL BOAT (3x2 & 2x3, 6 frames)
 function buildLongtailBoat(b) {
     const make = (vert) => {
         const w = vert ? TILE * 2 : TILE * 3;
-        const h = vert ? TILE * 3 + 8 : TILE * 2 + 8;
+        const h = vert ? TILE * 3 + 12 : TILE * 2 + 12;
         const frames = [];
         for (let f = 0; f < 6; f++) {
             const [c, ctx] = createCanvas(w, h);
-            shadedBox(ctx, 3, 6, w - 6, h - 12, '#8c5a38', '#c98e59', '#422418');
-            shadedBox(ctx, 7, 10, w - 14, h - 20, '#2e9cc4', '#8cf0ff', '#164d6e');
-            // Animated wooden Thai longtail boat with colorful ribbons at prow!
-            const bx = vert ? w / 2 : 18 + ((f * 10) % 52);
-            const by = vert ? 18 + ((f * 10) % 52) : h / 2;
-            shadedBox(ctx, bx - 10, by - 4, 20, 8, '#a65c2e', '#e6a063', '#4a2210');
-            px(ctx, bx + 8, by - 7, 3, 5, '#ff5978'); // colorful silk ribbons!
-            px(ctx, bx + 10, by - 6, 3, 4, '#ffe169');
-            px(ctx, bx - 14, by, 5, 2, '#ffffff'); // foamy wake
+            drawGroundShadow(ctx, w / 2, h - 7, w / 2 - 4, 6);
+            // Teak-wood canal boardwalk & emerald-blue river canal
+            shadedBox(ctx, 2, 8, w - 4, h - 14, '#8c5a38', '#cf9563', '#422418');
+            shadedBox(ctx, 6, 12, w - 12, h - 22, '#2296bd', '#8cf0ff', '#124a6e');
+            ditherRect(ctx, 8, 16, w - 16, h - 30, '#1b7ea6');
+            // Wooden Thai sala pier roof at top-left
+            shadedBox(ctx, 8, 4, 24, 10, '#b8323e', '#ff8590', '#5c121e');
+            px(ctx, 10, 14, 2, 6, '#5c3419');
+            px(ctx, 28, 14, 2, 6, '#5c3419');
+            // Animated wooden Thai longtail boat with colorful silk ribbons & passengers!
+            const bx = vert ? Math.floor(w / 2) : 18 + ((f * 10) % 52);
+            const by = vert ? 22 + ((f * 10) % 52) : Math.floor(h / 2) + 4;
+            shadedBox(ctx, bx - 12, by - 4, 24, 9, '#a65c2e', '#e6a063', '#4a2210');
+            px(ctx, bx - 5, by - 6, 4, 3, '#ffdbac'); // passenger 1
+            px(ctx, bx + 1, by - 6, 4, 3, '#ffe169'); // passenger 2
+            px(ctx, bx + 10, by - 8, 3, 6, '#ff5978'); // colorful silk prow ribbons!
+            px(ctx, bx + 12, by - 7, 3, 5, '#ffe169');
+            px(ctx, bx - 17, by, 6, 2, '#ffffff'); // foamy wake
+            px(ctx, bx - 15, by + 3, 4, 1, '#b8f8ff');
             frames.push(c);
         }
         return frames;
@@ -345,24 +371,41 @@ function buildCastleTour(b) {
     }
     registerSymmetric(b, 'castle_tour', frames);
 }
-// 13. VENICE GONDOLA (3x2 & 2x3, 6 frames)
+// 13. REALISTIC 8-BIT VENICE CANAL GONDOLA (3x2 & 2x3, 6 frames)
 function buildVeniceGondola(b) {
     const make = (vert) => {
         const w = vert ? TILE * 2 : TILE * 3;
-        const h = vert ? TILE * 3 + 10 : TILE * 2 + 12;
+        const h = vert ? TILE * 3 + 14 : TILE * 2 + 16;
         const frames = [];
         for (let f = 0; f < 6; f++) {
             const [c, ctx] = createCanvas(w, h);
-            shadedBox(ctx, 3, 8, w - 6, h - 14, '#e0d2ba', '#fff5de', '#8c765c');
-            shadedBox(ctx, 7, 12, w - 14, h - 22, '#3498cc', '#8cf0ff', '#184b73');
-            // Gliding sleek black Venetian gondola
-            const gx = vert ? w / 2 : 18 + ((f * 10) % 52);
-            const gy = vert ? 20 + ((f * 10) % 52) : h / 2 + 2;
-            shadedBox(ctx, gx - 9, gy - 3, 18, 6, '#241e2e', '#524766', '#110d17');
+            drawGroundShadow(ctx, w / 2, h - 7, w / 2 - 4, 6);
+            // Warm Venetian limestone quay + sparkling turquoise Grand Canal
+            shadedBox(ctx, 2, 10, w - 4, h - 16, '#e3d3b8', '#fff5de', '#8c765c');
+            shadedBox(ctx, 6, 14, w - 12, h - 24, '#2492c9', '#8cf0ff', '#144870');
+            ditherRect(ctx, 8, 18, w - 16, h - 32, '#1d7db0');
+            // Colorful Venetian Palazzo facades along the upper quay!
+            shadedBox(ctx, 8, 3, 20, 12, '#e07a5f', '#ffb39e', '#823b2c');
+            px(ctx, 12, 6, 4, 5, '#2b2438');
+            px(ctx, 20, 6, 4, 5, '#2b2438');
+            shadedBox(ctx, w - 28, 3, 20, 12, '#f2cc6b', '#fff5bd', '#946d24');
+            px(ctx, w - 24, 6, 4, 5, '#2b2438');
+            px(ctx, w - 16, 6, 4, 5, '#2b2438');
+            // Striped mooring poles (Pali da Casada)
+            px(ctx, 10, 14, 2, 8, '#e03b48');
+            px(ctx, 10, 16, 2, 2, '#ffffff');
+            px(ctx, w - 12, 14, 2, 8, '#2468d4');
+            px(ctx, w - 12, 16, 2, 2, '#ffffff');
+            // Gliding sleek black Venetian gondola with gondolier
+            const gx = vert ? Math.floor(w / 2) : 18 + ((f * 10) % 52);
+            const gy = vert ? 22 + ((f * 10) % 52) : Math.floor(h / 2) + 6;
+            shadedBox(ctx, gx - 10, gy - 3, 20, 6, '#241e2e', '#524766', '#110d17');
             px(ctx, gx - 2, gy - 6, 4, 4, '#ff5978');
-            // Romantic stone arched Venetian bridge in center
-            shadedBox(ctx, w / 2 - 10, h / 2 - 12, 20, 12, '#f0e6d8', '#ffffff', '#8c7e70');
-            pixelGlow(ctx, w / 2, h / 2 - 14, '#ffffff', '#ffe169', 1);
+            px(ctx, gx + 6, gy - 8, 3, 5, '#ffffff'); // gondolier
+            // Romantic stone Rialto arched bridge in center
+            shadedBox(ctx, Math.floor(w / 2) - 11, Math.floor(h / 2) - 10, 22, 12, '#f2e8da', '#ffffff', '#8c7e70');
+            px(ctx, Math.floor(w / 2) - 7, Math.floor(h / 2) - 4, 14, 6, '#1b6d94');
+            pixelGlow(ctx, Math.floor(w / 2), Math.floor(h / 2) - 12, '#ffffff', '#ffe169', 1);
             frames.push(c);
         }
         return frames;
@@ -517,29 +560,38 @@ function buildMagicCarpet(b) {
     }
     registerSymmetric(b, 'magic_carpet', frames);
 }
-// 19. CAMEL SAFARI (3x2 & 2x3, 6 frames)
+// 19. REALISTIC 8-BIT DESERT OASIS CAMEL SAFARI (3x2 & 2x3, 6 frames)
 function buildCamelSafari(b) {
     const make = (vert) => {
         const w = vert ? TILE * 2 : TILE * 3;
-        const h = vert ? TILE * 3 + 8 : TILE * 2 + 8;
+        const h = vert ? TILE * 3 + 12 : TILE * 2 + 12;
         const frames = [];
-        const cx = w / 2, cy = h / 2 + 2;
+        const cx = Math.floor(w / 2), cy = Math.floor(h / 2) + 3;
         const pts = [];
         for (let i = 0; i < 18; i++) {
             const t = (i / 18) * Math.PI * 2;
-            pts.push({ x: Math.round(cx + Math.cos(t) * (vert ? 17 : 33)), y: Math.round(cy + Math.sin(t) * (vert ? 31 : 16)) });
+            pts.push({ x: Math.round(cx + Math.cos(t) * (vert ? 18 : 34)), y: Math.round(cy + Math.sin(t) * (vert ? 32 : 17)) });
         }
         for (let f = 0; f < 6; f++) {
             const [c, ctx] = createCanvas(w, h);
-            shadedBox(ctx, 3, 6, w - 6, h - 12, '#e8c474', '#fff0b8', '#9c7538');
-            // Mini turquoise desert oasis in center
-            shadedSphere(ctx, cx, cy, vert ? 9 : 11, '#9ef7ff', '#32b8d9', '#195e82', '#195e82');
-            // 3 Walking Desert Camels with red/gold blankets!
+            drawGroundShadow(ctx, cx, h - 7, w / 2 - 4, 6);
+            // Warm sculpted golden sand dunes + wooden corral border
+            shadedBox(ctx, 2, 6, w - 4, h - 12, '#e6be6c', '#fff0b8', '#966d32');
+            ditherRect(ctx, 6, 10, w - 12, h - 20, '#d9ad59');
+            // Lush turquoise desert oasis + date palm tree + Berber tent!
+            shadedSphere(ctx, cx, cy + 2, vert ? 10 : 12, '#9ef7ff', '#26b4d9', '#145880', '#145880');
+            px(ctx, cx - 7, cy - 11, 2, 12, '#7a4b26');
+            shadedSphere(ctx, cx - 6, cy - 12, 5, '#9cf086', '#45a356', '#1e5434');
+            // Striped Berber safari tent at top-right
+            shadedBox(ctx, w - 24, 8, 16, 10, '#c93848', '#ff8590', '#631424');
+            px(ctx, w - 20, 8, 4, 10, '#fff4d4');
+            // 3 Walking Desert Camels with humps, riders & red/gold blankets!
             for (let k = 0; k < 3; k++) {
                 const pt = pts[(f * 3 + k * 6) % pts.length];
                 shadedBox(ctx, pt.x - 5, pt.y - 4, 10, 7, '#d49a52', '#ffd194', '#7a4b1e');
-                px(ctx, pt.x - 2, pt.y - 5, 4, 4, '#d93848'); // saddle blanket
-                px(ctx, pt.x + 4, pt.y - 6, 3, 4, '#d49a52'); // neck/head
+                px(ctx, pt.x - 2, pt.y - 6, 4, 4, '#d93848'); // saddle blanket + hump
+                px(ctx, pt.x - 1, pt.y - 8, 2, 2, '#ffffff'); // rider turban
+                px(ctx, pt.x + 4, pt.y - 7, 3, 5, '#d49a52'); // neck/head
             }
             frames.push(c);
         }

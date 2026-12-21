@@ -357,64 +357,85 @@ function buildTeacups(buildings) {
     buildings.set('teacups_r3', frames.map(flipCanvasX));
 }
 /**
- * 6. SHINKANSEN BULLET TRAIN (3x2 & 2x3, 6 frames)
- * Concrete viaduct with piers, shaded Mt. Fuji & sakura centerpiece, glowing cyan headlight sleek bullet train.
+ * 6. REALISTIC 8-BIT SHINKANSEN BULLET TRAIN VIADUCT (3x2 & 2x3, 6 frames)
+ * Concrete arched railway viaduct, catenary poles, Japanese station canopy, Mt. Fuji + Torii + Koi Pond diorama & 5-car N700 train!
  */
 function buildShinkansen(buildings) {
     const makeTrain = (vertical) => {
         const w = vertical ? TILE * 2 : TILE * 3;
-        const h = vertical ? TILE * 3 + 14 : TILE * 2 + 16;
+        const h = vertical ? TILE * 3 + 22 : TILE * 2 + 24;
         const frames = [];
-        const totalPts = 24;
+        const totalPts = 28;
         const trackPoints = [];
+        const cx = Math.floor(w / 2);
+        const cy = Math.floor(h / 2) + 6;
+        const rx = vertical ? 21 : 40;
+        const ry = vertical ? 36 : 19;
         for (let i = 0; i < totalPts; i++) {
             const t = (i / totalPts) * Math.PI * 2;
             trackPoints.push({
-                x: Math.round(w / 2 + Math.cos(t) * (vertical ? 20 : 38)),
-                y: Math.round(h / 2 + 4 + Math.sin(t) * (vertical ? 34 : 18)),
+                x: Math.round(cx + Math.cos(t) * rx),
+                y: Math.round(cy + Math.sin(t) * ry),
             });
         }
         for (let f = 0; f < 6; f++) {
             const [c, ctx] = createCanvas(w, h);
-            drawGroundShadow(ctx, w / 2, h - 10, w / 2 - 6, 8);
-            // Viaduct concrete pillars
+            drawGroundShadow(ctx, cx, h - 9, w / 2 - 4, 8);
+            // Japanese Zen Garden Base + Shimmering Koi Pond
+            shadedBox(ctx, 4, h - 42, w - 8, 34, '#6aa654', '#94cf76', '#3d6e35');
+            shadedBox(ctx, cx - (vertical ? 12 : 24), cy - 4, vertical ? 24 : 48, 16, '#289ad4', '#8cefff', '#144d7a');
+            px(ctx, cx - 4, cy + 2, 3, 2, '#ff6b4a'); // koi fish
+            px(ctx, cx + 5, cy + 5, 3, 2, '#ffffff');
+            // Concrete Viaduct Arch Piers
             for (let i = 0; i < totalPts; i += 4) {
                 const pt = trackPoints[i];
-                shadedBox(ctx, pt.x - 2, pt.y + 2, 5, Math.max(4, h - 14 - pt.y), '#8d99ad', '#cad4e3', '#495266');
+                const ph = Math.max(5, h - 12 - pt.y);
+                shadedBox(ctx, pt.x - 2, pt.y + 2, 5, ph, '#94a2b8', '#d4deed', '#4c576b');
             }
-            // Shaded Mt. Fuji + Sakura centerpiece diorama
-            const cx = Math.floor(w / 2);
-            const cy = Math.floor(h / 2) + 2;
-            for (let r = 0; r < 18; r++) {
-                const hw = Math.floor(2 + r * 1.05);
-                const y = cy - 16 + r;
-                const isSnow = r < 6;
-                px(ctx, cx - hw, y, hw, 1, isSnow ? '#ffffff' : '#5e88c4');
-                px(ctx, cx, y, hw, 1, isSnow ? '#d4e6f7' : '#3a588a');
+            // Sculpted Snow-Capped Mt. Fuji + Red Torii Gate + Blooming Sakura Trees!
+            const fujiY = cy - 22;
+            for (let r = 0; r < 24; r++) {
+                const hw = Math.floor(3 + r * 0.95);
+                const y = fujiY + r;
+                const isSnow = r < 8 + (r % 2);
+                px(ctx, cx - hw, y, hw, 1, isSnow ? '#ffffff' : '#537ec2');
+                px(ctx, cx, y, hw, 1, isSnow ? '#d4e6f7' : '#335285');
             }
-            shadedSphere(ctx, cx - 13, cy + 2, 5, '#ffd4e6', '#f58cb6', '#943c67');
-            shadedSphere(ctx, cx + 13, cy + 2, 5, '#ffd4e6', '#f58cb6', '#943c67');
-            // Sleek silver elevated viaduct track
+            // Mini Vermilion Torii Gate in front of Fuji
+            px(ctx, cx - 5, cy - 6, 2, 10, '#c93232');
+            px(ctx, cx + 3, cy - 6, 2, 10, '#c93232');
+            px(ctx, cx - 7, cy - 7, 14, 2, '#e03b3b');
+            px(ctx, cx - 5, cy - 4, 10, 1, '#a82222');
+            // Lush Sakura Trees flanking Fuji
+            for (const sx of [cx - 15, cx + 15]) {
+                px(ctx, sx, cy - 3, 2, 7, '#633c24');
+                shadedSphere(ctx, sx + 1, cy - 6, 6, '#ffe0ee', '#f58cb6', '#9e3e6a');
+            }
+            // Sleek Concrete Elevated Viaduct Track Bed + Steel Guardrails + Overhead Catenary Poles
             for (let i = 0; i < totalPts; i++) {
                 const p1 = trackPoints[i];
                 const p2 = trackPoints[(i + 1) % totalPts];
-                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, INK, 5);
+                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, '#2d3545', 6);
             }
             for (let i = 0; i < totalPts; i++) {
                 const p1 = trackPoints[i];
                 const p2 = trackPoints[(i + 1) % totalPts];
-                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#dbe6f2', 3);
-                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#7f93ad', 1);
+                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#dce5f2', 4);
+                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#7b8fa8', 1);
             }
-            // 4-Car aerodynamic Shinkansen bullet train with glowing cyan headlamp!
+            // Japanese Station Canopy at bottom front
+            shadedBox(ctx, cx - 16, h - 22, 32, 11, '#dbe6f2', '#ffffff', '#6d7f99');
+            shadedBox(ctx, cx - 18, h - 26, 36, 5, '#2468d4', '#75b8ff', '#123878');
+            // 5-Car Aerodynamic N700 Shinkansen Bullet Train with lit windows & glowing headlamp!
             const headIdx = (f * 4) % totalPts;
-            for (let car = 3; car >= 0; car--) {
+            for (let car = 4; car >= 0; car--) {
                 const pt = trackPoints[(headIdx - car + totalPts) % totalPts];
-                shadedBox(ctx, pt.x - 5, pt.y - 6, 10, 7, '#f0f5fa', '#ffffff', '#94a6bd');
-                px(ctx, pt.x - 4, pt.y - 2, 8, 2, '#2468d4');
+                shadedBox(ctx, pt.x - 5, pt.y - 7, 11, 7, '#f2f6fc', '#ffffff', '#8fa2bd');
+                px(ctx, pt.x - 4, pt.y - 2, 9, 2, '#1f64d4'); // iconic blue stripe
+                px(ctx, pt.x - 3, pt.y - 5, 2, 2, '#5ce6ff'); // passenger windows
+                px(ctx, pt.x + 1, pt.y - 5, 2, 2, '#5ce6ff');
                 if (car === 0) {
-                    px(ctx, pt.x - 2, pt.y - 4, 4, 2, '#3de8f5');
-                    pixelGlow(ctx, pt.x + 4, pt.y - 3, '#ffffff', '#4ef0ff', 2);
+                    pixelGlow(ctx, pt.x + 5, pt.y - 3, '#ffffff', '#4ef0ff', 2);
                 }
             }
             frames.push(c);
@@ -597,76 +618,140 @@ function buildDropTower(buildings) {
     buildings.set('drop_tower_r3', frames.map(flipCanvasX));
 }
 /**
- * 10. EGYPTIAN GOLDEN PYRAMID COASTER (3x3, 6 frames)
- * Massive hue-shifted sandstone blocks, gleaming gold capstone, glowing turquoise pharaoh portal + twin braziers + zipping train!
+ * 10. GIANT EGYPTIAN GOLDEN PYRAMID COASTER (4x3 & 3x4, 8 frames)
+ * Towering 3D Great Pyramid with sunlit/shaded stepped sandstone courses, solid-gold capstone, desert oasis + palms,
+ * twin obelisks, carved Pharaoh tunnel with flickering braziers & undulating elevated golden coaster track!
  */
 function buildPyramidCoaster(buildings) {
-    const w = TILE * 3;
-    const h = TILE * 3 + 24;
-    const frames = [];
-    const cx = Math.floor(w / 2);
-    const trackPts = [];
-    for (let i = 0; i < 18; i++) {
-        const t = (i / 18) * Math.PI * 2;
-        trackPts.push({ x: Math.round(cx + Math.cos(t) * 39), y: Math.round(86 + Math.sin(t) * 18) });
-    }
-    for (let f = 0; f < 6; f++) {
-        const [c, ctx] = createCanvas(w, h);
-        drawGroundShadow(ctx, cx, h - 10, 44, 11);
-        // Desert sandstone terrace base
-        shadedBox(ctx, 4, h - 30, w - 8, 22, '#deb868', '#fae29e', '#8c622b');
-        // Stepped Hue-Shifted Sandstone Pyramid (warm lit left face, cool bronze shadowed right face)
-        for (let row = 0; row < 66; row++) {
-            const hw = Math.floor(3 + row * 0.63);
-            const y = 18 + row;
-            const isMortar = row % 6 === 0;
-            px(ctx, cx - hw - 1, y, 1, 1, INK);
-            px(ctx, cx + hw + 1, y, 1, 1, INK);
-            for (let dx = -hw; dx <= hw; dx++) {
-                let col;
-                if (row < 12) {
-                    // Solid Gold Capstone!
-                    col = dx < 0 ? '#fff29c' : '#e6a825';
-                }
-                else if (dx < 0) {
-                    col = isMortar ? '#bd8b3c' : '#f0c873';
-                }
-                else {
-                    col = isMortar ? '#7a5223' : '#bd8a3e';
-                }
-                px(ctx, cx + dx, y, 1, 1, col);
+    const makePyramid = (vertical) => {
+        const w = vertical ? TILE * 3 : TILE * 4;
+        const h = vertical ? TILE * 4 + 46 : TILE * 3 + 56;
+        const frames = [];
+        const cx = Math.floor(w / 2);
+        const pyrTopY = 14;
+        const pyrBaseY = h - 38;
+        const pyrH = pyrBaseY - pyrTopY;
+        // Multi-level undulating golden coaster track climbing pyramid flanks & swooping over oasis!
+        const total = 28;
+        const trackPts = [];
+        const rx = vertical ? 38 : 54;
+        const ry = vertical ? 44 : 24;
+        const trackCy = h - 42;
+        for (let i = 0; i < total; i++) {
+            const t = (i / total) * Math.PI * 2;
+            const x = Math.round(cx + Math.cos(t) * rx);
+            // Climb high on the back-left & back-right flanks, swoop low in front!
+            const lift = Math.sin(t) < 0 ? Math.abs(Math.sin(t)) * 26 : Math.sin(t * 2) * 5;
+            const y = Math.round(trackCy + Math.sin(t) * ry - lift);
+            trackPts.push({ x, y });
+        }
+        for (let f = 0; f < 8; f++) {
+            const [c, ctx] = createCanvas(w, h);
+            drawGroundShadow(ctx, cx, h - 10, w / 2 - 4, 11);
+            // 1. Desert Dunes & Sandstone Temple Terrace Base
+            shadedBox(ctx, 4, h - 44, w - 8, 36, '#deb868', '#fae29e', '#8c622b');
+            ditherRect(ctx, 8, h - 40, w - 16, 28, '#cfa451');
+            // Desert Oasis Lagoon on right side of terrace
+            shadedBox(ctx, w - 42, h - 34, 32, 18, '#22a8d4', '#8cefff', '#14527a');
+            px(ctx, w - 36 + (f % 3) * 2, h - 28, 10, 1, '#c2fbff');
+            // 2. Back-half track trestles & track passing behind/around pyramid shoulders
+            for (let i = 0; i < total; i++) {
+                const pt = trackPts[i];
+                if (pt.y > trackCy)
+                    continue;
+                const ch = Math.max(4, h - 18 - pt.y);
+                px(ctx, pt.x - 1, pt.y + 2, 3, ch, '#593b1c');
+                px(ctx, pt.x, pt.y + 2, 1, ch, '#cfa451');
             }
+            // 3. MASSIVE 3D Great Pyramid (angled ridge offset slightly left for authentic 3D depth!)
+            const ridgeOffset = -6;
+            for (let row = 0; row < pyrH; row++) {
+                const leftW = Math.floor(2 + row * 0.52);
+                const rightW = Math.floor(3 + row * 0.66);
+                const y = pyrTopY + row;
+                const ridgeX = cx + Math.round((row / pyrH) * ridgeOffset);
+                const isMortar = row % 6 === 0;
+                px(ctx, cx - leftW - 1, y, 1, 1, INK);
+                px(ctx, cx + rightW + 1, y, 1, 1, INK);
+                for (let x = cx - leftW; x <= cx + rightW; x++) {
+                    let col;
+                    const isBrickSeam = ((x + Math.floor(row / 6) * 7) % 12) === 0;
+                    if (row < 16) {
+                        // Gleaming Solid-Gold Capstone!
+                        col = x < ridgeX ? '#fff6ad' : '#e6a825';
+                        if (x === ridgeX)
+                            col = '#ffffff';
+                    }
+                    else if (x < ridgeX) {
+                        // Sunlit golden sandstone left face
+                        col = isMortar || isBrickSeam ? '#c4903e' : '#f2ca74';
+                    }
+                    else {
+                        // Cool bronze shaded right face
+                        col = isMortar || isBrickSeam ? '#6e471e' : '#b37e35';
+                    }
+                    px(ctx, x, y, 1, 1, col);
+                }
+            }
+            // Golden apex sunlight sparkle
+            pixelGlow(ctx, cx, pyrTopY + 1, '#ffffff', '#ffe169', f % 2 === 0 ? 3 : 2);
+            // 4. Grand Carved Pharaoh Temple Tunnel Gateway at Pyramid Base!
+            shadedBox(ctx, cx - 18, pyrBaseY - 26, 36, 26, '#c49647', '#fae29e', '#6e471e');
+            // Carved Egyptian winged sun-disc lintel
+            px(ctx, cx - 14, pyrBaseY - 23, 28, 4, '#2468a8');
+            px(ctx, cx - 3, pyrBaseY - 23, 6, 4, '#ffe169');
+            // Dark mystic tunnel portal with glowing turquoise hieroglyphs!
+            shadedBox(ctx, cx - 11, pyrBaseY - 18, 22, 18, '#171f2e', '#3a5675', '#0b0e17');
+            ditherRect(ctx, cx - 9, pyrBaseY - 15, 18, 13, '#3de8d4', '#167582');
+            pixelGlow(ctx, cx, pyrBaseY - 9, '#e8fffc', '#3de8d4', 3);
+            // Twin Carved Obelisks & Flickering Fire Braziers flanking the gateway!
+            for (const ox of [cx - 26, cx + 21]) {
+                shadedBox(ctx, ox, pyrBaseY - 22, 6, 24, '#d4a652', '#fff0b3', '#7a5223');
+                px(ctx, ox + 1, pyrBaseY - 26, 4, 4, '#ffe169'); // golden tip
+                pixelGlow(ctx, ox + 3, pyrBaseY - 6, '#ffffff', f % 2 === 0 ? '#ff9f43' : '#ffe169', 2);
+            }
+            // Twin Desert Date Palm Trees
+            for (const [px0, py0] of [[14, h - 22], [w - 16, h - 24]]) {
+                px(ctx, px0, py0 - 16, 3, 16, '#8c5a38');
+                shadedSphere(ctx, px0 + 1, py0 - 17, 7, '#9cf086', '#45a356', '#1e5434');
+            }
+            // 5. Elevated Golden Steel Coaster Track + Sandstone Supports
+            for (let i = 0; i < total; i += 2) {
+                const pt = trackPts[i];
+                if (pt.y <= trackCy)
+                    continue;
+                const ch = Math.max(4, h - 12 - pt.y);
+                px(ctx, pt.x - 1, pt.y + 2, 3, ch, '#4d3015');
+                px(ctx, pt.x, pt.y + 2, 1, ch, '#e0b65c');
+            }
+            for (let i = 0; i < total; i++) {
+                const p1 = trackPts[i];
+                const p2 = trackPts[(i + 1) % total];
+                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, '#3d220e', 5);
+            }
+            for (let i = 0; i < total; i++) {
+                const p1 = trackPts[i];
+                const p2 = trackPts[(i + 1) % total];
+                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#f2b824', 3);
+                pixelLine(ctx, p1.x, p1.y - 1, p2.x, p2.y - 1, '#fff6b8', 1);
+            }
+            // 6. 5-Car Golden-Scarab Pharaoh Coaster Train!
+            const head = (f * 3) % total;
+            for (let car = 4; car >= 0; car--) {
+                const pt = trackPts[(head - car + total) % total];
+                shadedBox(ctx, pt.x - 5, pt.y - 7, 10, 7, car === 0 ? '#2498d4' : car % 2 === 0 ? '#d93b4b' : '#f5c542', '#ffffff', '#2b192e');
+                px(ctx, pt.x - 3, pt.y - 5, 6, 2, '#1e1930');
+                if (car === 0)
+                    pixelGlow(ctx, pt.x + 4, pt.y - 4, '#ffffff', '#4ef0ff', 2);
+            }
+            frames.push(c);
         }
-        // Specular glint on golden capstone
-        pixelGlow(ctx, cx - 1, 17, '#ffffff', '#ffe169', f % 2 === 0 ? 2 : 1);
-        // Glowing Turquoise Pharaoh Portal + Twin Fire Braziers!
-        shadedBox(ctx, cx - 11, 66, 22, 20, '#2a3d52', '#527894', '#141d2b');
-        ditherRect(ctx, cx - 8, 69, 16, 15, '#3de8d4', '#1d8a8c');
-        pixelGlow(ctx, cx, 75, '#e8fffc', '#3de8d4', 3);
-        // Twin flaming braziers flanking entrance
-        for (const bx of [cx - 16, cx + 15]) {
-            shadedBox(ctx, bx - 2, 78, 5, 8, '#7a5223', '#d4a13c', '#3d2410');
-            pixelGlow(ctx, bx, 76, '#ffffff', f % 2 === 0 ? '#ff9f43' : '#ffe169', 2);
-        }
-        // Coaster rails orbiting pyramid base
-        for (let i = 0; i < trackPts.length; i++) {
-            const p1 = trackPts[i];
-            const p2 = trackPts[(i + 1) % trackPts.length];
-            pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, INK, 4);
-            pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#f5c542', 2);
-        }
-        // Speeding Golden-Cyan Pharaoh Coaster Train!
-        const head = (f * 3) % trackPts.length;
-        for (let car = 2; car >= 0; car--) {
-            const pt = trackPts[(head - car + trackPts.length) % trackPts.length];
-            shadedBox(ctx, pt.x - 5, pt.y - 7, 10, 8, car === 0 ? '#3694d4' : '#d9444c', car === 0 ? '#9ef7ff' : '#ff9494', '#2b192e');
-            px(ctx, pt.x - 3, pt.y - 5, 6, 2, '#ffe169');
-            if (car === 0)
-                pixelGlow(ctx, pt.x + 3, pt.y - 4, '#ffffff', '#4ef0ff', 1);
-        }
-        frames.push(c);
-    }
-    buildings.set('pyramid_coaster', frames);
-    buildings.set('pyramid_coaster_r1', frames.map(flipCanvasX));
-    buildings.set('pyramid_coaster_r3', frames.map(flipCanvasX));
+        return frames;
+    };
+    const horiz = makePyramid(false);
+    const vert = makePyramid(true);
+    buildings.set('pyramid_coaster', horiz);
+    buildings.set('pyramid_coaster_r2', horiz.map(flipCanvasX));
+    buildings.set('pyramid_coaster_r1', vert);
+    buildings.set('pyramid_coaster_r3', vert.map(flipCanvasX));
 }

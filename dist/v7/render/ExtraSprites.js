@@ -171,49 +171,138 @@ function buildMegaCoaster(buildings) {
     buildings.set('mega_coaster_r3', vert.map(flipCanvasX));
 }
 /**
- * WATER PARK 1: Rainbow Spiral Water Slide (3x2 & 2x3, 6 frames)
+ * WATER PARK 1: Realistic 8-bit Twin Spiral Water Slide Complex (3x2 & 2x3, 6 frames)
+ * Steel switchback stair tower, thatched top deck, dual curved 3D waterslide tubes (blue spiral + yellow speed chute),
+ * deep tiled splash pool with underwater caustics, lifeguard umbrella, steel ladder & animated riders splashing down!
  */
 function buildWaterSlide(buildings) {
     const makeSlide = (vertical) => {
         const w = vertical ? TILE * 2 : TILE * 3;
-        const h = vertical ? TILE * 3 + 22 : TILE * 2 + 28;
+        const h = vertical ? TILE * 3 + 38 : TILE * 2 + 44;
         const frames = [];
+        // Smooth spiral spline for main blue tube slide
+        const tx = vertical ? 10 : 12;
+        const towerTopY = 20;
+        const spX = vertical ? w - 18 : w - 24;
+        const spY = h - 20;
+        const bluePts = [];
+        const steps = 28;
+        for (let i = 0; i <= steps; i++) {
+            const p = i / steps;
+            const sx = Math.round(tx + 18 + p * (spX - tx - 18) + Math.sin(p * Math.PI * 2.5) * (vertical ? 9 : 13));
+            const sy = Math.round(towerTopY + 4 + p * (spY - towerTopY - 4) + Math.cos(p * Math.PI * 2.5) * 3);
+            bluePts.push({ x: sx, y: sy });
+        }
+        // Secondary orange-yellow speed slide curving from mid-tower into pool
+        const yellowPts = [];
+        for (let i = 0; i <= 18; i++) {
+            const p = i / 18;
+            const sx = Math.round(tx + 14 + p * (spX - 18 - tx - 12));
+            const sy = Math.round(towerTopY + 18 + Math.pow(p, 1.35) * (spY - towerTopY - 16));
+            yellowPts.push({ x: sx, y: sy });
+        }
         for (let f = 0; f < 6; f++) {
             const [c, ctx] = createCanvas(w, h);
-            drawGroundShadow(ctx, w / 2, h - 9, w / 2 - 6, 8);
-            // Crisp tiled water-park pool deck + stainless steel pool ladder!
-            shadedBox(ctx, 3, h - 28, w - 6, 22, '#e8eef5', '#ffffff', '#8fa0bd');
-            shadedBox(ctx, 6, h - 25, w - 12, 16, '#24b4e0', '#9ef7ff', '#14588a');
-            ditherRect(ctx, 8, h - 18, w - 16, 7, '#1b8ec4');
-            // Stainless steel pool ladder on right edge
-            px(ctx, w - 12, h - 27, 2, 10, '#dbe6f2');
-            px(ctx, w - 8, h - 27, 2, 10, '#dbe6f2');
-            px(ctx, w - 12, h - 23, 6, 1, '#ffffff');
-            px(ctx, w - 12, h - 20, 6, 1, '#ffffff');
-            // Animated white water splash & ripple rings!
-            const spX = vertical ? w / 2 + 4 : w - 26;
-            const spY = h - 17;
-            shadedSphere(ctx, spX, spY, 6 + (f % 3), '#ffffff', '#b5f7ff', '#32c8e8', '#ffffff');
-            // Wooden tropical slide tower on left
-            const tx = vertical ? 10 : 12;
-            shadedBox(ctx, tx, 14, 18, h - 32, '#bd7e42', '#f2be85', '#5c3419');
-            for (let sy = 20; sy < h - 22; sy += 6) {
-                px(ctx, tx + 3, sy, 12, 2, '#6e3d1e'); // stairs
+            drawGroundShadow(ctx, w / 2, h - 8, w / 2 - 4, 8);
+            // 1. Recessed 3D Tiled Pool Deck + Deep Crystal Water Pool
+            shadedBox(ctx, 2, h - 38, w - 4, 32, '#e2e9f2', '#ffffff', '#7e90ad');
+            // Subtle ceramic deck tiles
+            for (let gx = 6; gx < w - 6; gx += 8)
+                px(ctx, gx, h - 36, 1, 28, '#cbd6e6');
+            // Deep pool wall + gradient water
+            shadedBox(ctx, 6, h - 33, w - 12, 23, '#179cd4', '#8cefff', '#0e4775');
+            px(ctx, 7, h - 32, w - 14, 3, '#105c94'); // recessed tile inner lip
+            ditherRect(ctx, 8, h - 25, w - 16, 12, '#1e82bd');
+            // Animated water caustics shimmer
+            for (let i = 0; i < 4; i++) {
+                const wx = 12 + ((i * 17 + f * 4) % Math.max(12, w - 32));
+                const wy = h - 28 + (i % 3) * 5;
+                px(ctx, wx, wy, 7, 1, '#a8f8ff');
             }
-            // Thatched palm sun canopy at top of slide tower
-            shadedBox(ctx, tx - 4, 7, 26, 8, '#e6b24c', '#fff0a6', '#8c5d1c');
-            // Spiraling rainbow waterslide chute curving down into splash pool!
-            const slideCols = ['#ff5978', '#ff9f43', '#ffe169', '#4ef0ff'];
-            const steps = 22;
-            for (let i = 0; i <= steps; i++) {
-                const p = i / steps;
-                const sx = Math.round(tx + 16 + p * (spX - tx - 16) + Math.sin(p * Math.PI * 3) * 8);
-                const sy = Math.round(16 + p * (spY - 16));
-                const col = slideCols[Math.floor((i + f) / 3) % slideCols.length];
-                px(ctx, sx - 4, sy - 3, 9, 7, INK);
-                px(ctx, sx - 3, sy - 2, 7, 5, col);
-                px(ctx, sx - 2, sy - 2, 5, 2, '#ffffff'); // flowing water sheen!
+            // Stainless steel pool ladder on right wall
+            px(ctx, w - 11, h - 35, 2, 12, '#dbe6f2');
+            px(ctx, w - 7, h - 35, 2, 12, '#dbe6f2');
+            px(ctx, w - 11, h - 31, 6, 1, '#ffffff');
+            px(ctx, w - 11, h - 27, 6, 1, '#ffffff');
+            // Mini striped lifeguard umbrella on front-left deck
+            px(ctx, 11, h - 22, 2, 10, '#6e472b');
+            shadedSphere(ctx, 12, h - 23, 6, '#ffffff', '#e03b48', '#751929');
+            px(ctx, 10, h - 26, 4, 5, '#ffffff');
+            // 2. Realistic Steel Lattice Switchback Stair Tower
+            const tw = 22;
+            const th = h - 36 - towerTopY;
+            // Steel frame outer posts
+            shadedBox(ctx, tx, towerTopY, 3, th, '#6a7a94', '#b8c7db', '#2c3445');
+            shadedBox(ctx, tx + tw - 3, towerTopY, 3, th, '#6a7a94', '#b8c7db', '#2c3445');
+            // Switchback wooden staircases + handrails inside tower!
+            for (let sy = towerTopY + 6; sy < h - 40; sy += 10) {
+                const dir = Math.floor((sy - towerTopY) / 10) % 2 === 0;
+                if (dir) {
+                    pixelLine(ctx, tx + 3, sy, tx + tw - 4, sy + 6, '#5c3419', 3);
+                    pixelLine(ctx, tx + 3, sy, tx + tw - 4, sy + 6, '#d99a5b', 1);
+                    pixelLine(ctx, tx + 3, sy - 3, tx + tw - 4, sy + 3, '#dbe6f2', 1); // handrail
+                }
+                else {
+                    pixelLine(ctx, tx + tw - 4, sy, tx + 3, sy + 6, '#5c3419', 3);
+                    pixelLine(ctx, tx + tw - 4, sy, tx + 3, sy + 6, '#d99a5b', 1);
+                    pixelLine(ctx, tx + tw - 4, sy - 3, tx + 3, sy + 3, '#dbe6f2', 1);
+                }
             }
+            // Top wooden launch deck + tropical tiki canopy roof
+            shadedBox(ctx, tx - 3, towerTopY - 2, tw + 6, 6, '#bd7e42', '#f2be85', '#5c3419');
+            for (let r = 0; r < 9; r++) {
+                const hw = Math.floor(4 + r * 1.45);
+                px(ctx, tx + Math.floor(tw / 2) - hw, towerTopY - 12 + r, hw * 2, 1, r % 2 === 0 ? '#e6a832' : '#c98622');
+            }
+            px(ctx, tx + Math.floor(tw / 2) - 1, towerTopY - 14, 2, 3, '#fff0a6');
+            // 3. Steel Support Columns under both slides!
+            for (let i = 5; i < bluePts.length - 3; i += 6) {
+                const pt = bluePts[i];
+                const ch = Math.max(4, h - 32 - pt.y);
+                px(ctx, pt.x - 1, pt.y + 3, 3, ch, '#384357');
+                px(ctx, pt.x, pt.y + 3, 1, ch, '#a6b8d1');
+            }
+            // 4. Secondary Yellow-Orange Speed Slide (back layer)
+            for (let i = 0; i < yellowPts.length - 1; i++) {
+                const p1 = yellowPts[i], p2 = yellowPts[i + 1];
+                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, INK, 7);
+            }
+            for (let i = 0; i < yellowPts.length - 1; i++) {
+                const p1 = yellowPts[i], p2 = yellowPts[i + 1];
+                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#f59e2d', 5);
+                pixelLine(ctx, p1.x, p1.y - 1, p2.x, p2.y - 1, '#fff08a', 2);
+                if ((i + f) % 3 === 0)
+                    px(ctx, p1.x, p1.y, 2, 1, '#b8f8ff'); // rushing water
+            }
+            // 5. Primary Giant Cobalt-Blue & Cyan Spiral Tube Slide (smooth 3D tubular shading!)
+            for (let i = 0; i < bluePts.length - 1; i++) {
+                const p1 = bluePts[i], p2 = bluePts[i + 1];
+                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#122645', 10);
+            }
+            for (let i = 0; i < bluePts.length - 1; i++) {
+                const p1 = bluePts[i], p2 = bluePts[i + 1];
+                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#228be6', 8);
+                pixelLine(ctx, p1.x, p1.y - 2, p2.x, p2.y - 2, '#66d9ff', 3);
+                // Glossy white water stream + tube seam rings every 4 segments
+                if ((i + f) % 4 === 0) {
+                    px(ctx, p1.x - 2, p1.y - 2, 4, 4, '#ffffff');
+                }
+                else {
+                    px(ctx, p1.x, p1.y - 1, 2, 1, '#d4fbff');
+                }
+            }
+            // 6. Tiny animated swimmer sliding down the blue chute!
+            const riderPt = bluePts[(f * 4 + 3) % (bluePts.length - 2)];
+            px(ctx, riderPt.x - 2, riderPt.y - 4, 4, 4, '#ff5983'); // swim ring/suit
+            px(ctx, riderPt.x - 1, riderPt.y - 6, 3, 3, '#ffdbac'); // head
+            // 7. Dynamic foamy white splashdown plumes in the pool!
+            const splR = 5 + (f % 3);
+            shadedSphere(ctx, spX, spY, splR, '#ffffff', '#d4fbff', '#3bc9f5', '#ffffff');
+            px(ctx, spX - splR - 2, spY - 2 - (f % 2), 2, 2, '#ffffff');
+            px(ctx, spX + splR + 1, spY - 3 + (f % 2), 2, 2, '#ffffff');
+            // Secondary yellow slide splash
+            const yEnd = yellowPts[yellowPts.length - 1];
+            shadedSphere(ctx, yEnd.x, yEnd.y, 4 + ((f + 1) % 2), '#ffffff', '#b8f8ff', '#28b8e0', '#ffffff');
             frames.push(c);
         }
         return frames;
@@ -226,46 +315,65 @@ function buildWaterSlide(buildings) {
     buildings.set('water_slide_r3', vert.map(flipCanvasX));
 }
 /**
- * WATER PARK 2: Giant Wave Pool (3x3, 6 frames)
+ * WATER PARK 2: Realistic 8-bit Resort Wave Pool with Waterfall Grotto (3x3, 6 frames)
  */
 function buildWavePool(buildings) {
     const w = TILE * 3;
-    const h = TILE * 3 + 12;
+    const h = TILE * 3 + 22;
     const frames = [];
     for (let f = 0; f < 6; f++) {
         const [c, ctx] = createCanvas(w, h);
         drawGroundShadow(ctx, w / 2, h - 8, 44, 10);
-        // Crisp white-and-blue tiled Water Park Pool Deck + Pool Ladders + Beach Lounger!
-        shadedBox(ctx, 2, 12, w - 4, h - 20, '#e8eef5', '#ffffff', '#8fa0bd');
-        // Subtle tile grid on deck
-        for (let tx = 6; tx < w - 6; tx += 8)
-            px(ctx, tx, 14, 1, h - 24, 'rgba(140, 160, 190, 0.35)');
-        // Layered shallow-to-deep crystal turquoise wave pool
-        shadedBox(ctx, 8, 22, w - 16, h - 36, '#22b2e6', '#a3f7ff', '#14528a');
-        ditherRect(ctx, 10, 24, w - 20, 18, '#177fc2');
-        // Stainless steel ladders on left & right pool walls
-        px(ctx, 7, 46, 4, 2, '#ffffff');
-        px(ctx, 7, 50, 4, 2, '#ffffff');
-        px(ctx, w - 11, 46, 4, 2, '#ffffff');
-        px(ctx, w - 11, 50, 4, 2, '#ffffff');
-        // Animated rolling white-crested waves sweeping downward!
-        const waveY1 = 28 + ((f * 7) % 44);
-        const waveY2 = 28 + (((f * 7) + 22) % 44);
-        for (const wy of [waveY1, waveY2]) {
-            px(ctx, 12, wy, w - 24, 3, '#a8f4ff');
-            px(ctx, 14, wy, w - 28, 1, '#ffffff');
+        // Resort Stone & Ceramic Pool Deck
+        shadedBox(ctx, 2, 16, w - 4, h - 24, '#e6ecf5', '#ffffff', '#8a9bb5');
+        for (let tx = 8; tx < w - 8; tx += 10)
+            px(ctx, tx, 18, 1, h - 28, '#ced8e8');
+        // Deep-to-shallow 3D Crystal Wave Pool
+        shadedBox(ctx, 8, 28, w - 16, h - 42, '#1ea8e0', '#9ef7ff', '#10497a');
+        px(ctx, 9, 29, w - 18, 3, '#0e528a'); // recessed inner wall
+        ditherRect(ctx, 10, 32, w - 20, 20, '#1472b5');
+        ditherRect(ctx, 10, h - 24, w - 20, 9, '#56d8f5'); // shallow beach entry
+        // Stainless steel pool ladders
+        for (const lx of [7, w - 11]) {
+            px(ctx, lx, 52, 4, 2, '#ffffff');
+            px(ctx, lx, 56, 4, 2, '#ffffff');
+            px(ctx, lx, 60, 4, 2, '#ffffff');
         }
-        // Floating colorful swim rings bobbing on the waves!
+        // Rocky Tropical Wave-Maker Grotto + Foaming Waterfall at Top!
+        shadedBox(ctx, 18, 8, 60, 22, '#736c7a', '#a8a0b0', '#3d3745');
+        shadedSphere(ctx, 24, 14, 9, '#a69eb0', '#6e6778', '#383340');
+        shadedSphere(ctx, 72, 14, 9, '#a69eb0', '#6e6778', '#383340');
+        // Tropical foliage on grotto top
+        shadedSphere(ctx, 22, 8, 6, '#8ae889', '#45a356', '#1e5434');
+        shadedSphere(ctx, 74, 8, 6, '#8ae889', '#45a356', '#1e5434');
+        // Animated waterfall curtains pouring into wave pool
+        for (const wx of [34, 48, 62]) {
+            px(ctx, wx - 4, 16, 8, 15, '#5ce6ff');
+            px(ctx, wx - 2, 16 + (f % 3), 4, 12, '#ffffff');
+            shadedSphere(ctx, wx, 30, 4 + (f % 2), '#ffffff', '#b8f8ff', '#32bfe0', '#ffffff');
+        }
+        // Animated rolling white-crested waves sweeping toward shallow beach!
+        const waveY1 = 36 + ((f * 7) % 42);
+        const waveY2 = 36 + (((f * 7) + 21) % 42);
+        for (const wy of [waveY1, waveY2]) {
+            px(ctx, 11, wy, w - 22, 4, '#7ce8ff');
+            px(ctx, 13, wy, w - 26, 2, '#ffffff');
+        }
+        // 3 Floating colorful swim rings with tiny pixel swimmers!
         const bob1 = Math.round(Math.sin((f / 6) * Math.PI * 2) * 2);
         const bob2 = -bob1;
-        shadedSphere(ctx, 30, 56 + bob1, 6, '#ffb3cf', '#ff5983', '#8c1d3d');
-        px(ctx, 28, 54 + bob1, 4, 4, '#28a8e0'); // hole
-        shadedSphere(ctx, 64, 46 + bob2, 6, '#fff7bd', '#f5c542', '#945d14');
-        px(ctx, 62, 44 + bob2, 4, 4, '#28a8e0');
-        // Wave machine arch & lifeguard umbrella at top edge
-        shadedBox(ctx, 28, 8, 40, 14, '#e04252', '#ff8794', '#6e192c');
-        px(ctx, 34, 12, 28, 6, '#4ef0ff');
-        pixelGlow(ctx, 48, 15, '#ffffff', '#4ef0ff', 2);
+        for (const [rx, ry, col] of [
+            [28, 60 + bob1, '#ff5983'],
+            [50, 50 + bob2, '#ffe169'],
+            [68, 64 + bob1, '#7bf1a8'],
+        ]) {
+            shadedSphere(ctx, rx, ry, 6, '#ffffff', col, '#3d243b');
+            px(ctx, rx - 2, ry - 2, 4, 4, '#1ea8e0');
+            px(ctx, rx - 1, ry - 4, 3, 3, '#ffdbac'); // swimmer head
+        }
+        // Resort striped umbrellas on bottom corners
+        shadedSphere(ctx, 9, h - 14, 6, '#ffffff', '#e03b48', '#6e192c');
+        shadedSphere(ctx, w - 9, h - 14, 6, '#ffffff', '#228be6', '#123e75');
         frames.push(c);
     }
     buildings.set('wave_pool', frames);
@@ -273,15 +381,15 @@ function buildWavePool(buildings) {
     buildings.set('wave_pool_r3', frames.map(flipCanvasX));
 }
 /**
- * WATER PARK 3: Tropical Lazy River (3x2 & 2x3, 6 frames)
+ * WATER PARK 3: Realistic 8-bit Tropical Lazy River with Timber Footbridge (3x2 & 2x3, 6 frames)
  */
 function buildLazyRiver(buildings) {
     const makeRiver = (vertical) => {
         const w = vertical ? TILE * 2 : TILE * 3;
-        const h = vertical ? TILE * 3 + 8 : TILE * 2 + 10;
+        const h = vertical ? TILE * 3 + 12 : TILE * 2 + 14;
         const frames = [];
         const cx = Math.floor(w / 2);
-        const cy = Math.floor(h / 2) + 2;
+        const cy = Math.floor(h / 2) + 3;
         const ringPts = [];
         for (let i = 0; i < 18; i++) {
             const t = (i / 18) * Math.PI * 2;
@@ -292,21 +400,38 @@ function buildLazyRiver(buildings) {
         }
         for (let f = 0; f < 6; f++) {
             const [c, ctx] = createCanvas(w, h);
-            // Stone river edge & glowing turquoise loop channel
-            shadedBox(ctx, 3, 6, w - 6, h - 12, '#d9c6a3', '#fff5de', '#7a6249');
-            shadedBox(ctx, 7, 10, w - 14, h - 20, '#32bfe0', '#9ef7ff', '#1b6d94');
-            // Mini sandy tropical palm island in the center!
-            shadedBox(ctx, cx - (vertical ? 9 : 19), cy - (vertical ? 17 : 8), vertical ? 18 : 38, vertical ? 34 : 16, '#f0d499', '#fff4d4', '#a68249');
-            // Cute center palm tree
-            px(ctx, cx - 1, cy - 12, 3, 12, '#8c5a38');
-            shadedSphere(ctx, cx, cy - 13, 6, '#8ae889', '#45a356', '#1e5434');
-            // 3 Drifting inflatable swim tubes!
+            // Natural cobble-stone river embankment + lush turquoise channel
+            shadedBox(ctx, 2, 6, w - 4, h - 12, '#cbb692', '#fff4d9', '#6e573e');
+            shadedBox(ctx, 6, 10, w - 12, h - 20, '#22b2e0', '#9ef7ff', '#125a82');
+            ditherRect(ctx, 8, 12, w - 16, h - 24, '#1b94c4');
+            // Animated current streaks
+            for (let i = 0; i < 6; i++) {
+                const pt = ringPts[(i * 3 + f) % ringPts.length];
+                px(ctx, pt.x - 2, pt.y, 4, 1, '#c2fbff');
+            }
+            // Lush tropical sandy center island with waterfall boulder + twin palms
+            const iw = vertical ? 20 : 40;
+            const ih = vertical ? 36 : 18;
+            shadedBox(ctx, cx - iw / 2, cy - ih / 2, iw, ih, '#ebd094', '#fff5d4', '#9e7a44');
+            ditherRect(ctx, cx - iw / 2 + 2, cy - ih / 2 + 2, iw - 4, ih - 4, '#67b249');
+            // Twin mini palm trees
+            px(ctx, cx - 5, cy - 12, 2, 12, '#8c5a38');
+            shadedSphere(ctx, cx - 4, cy - 13, 5, '#9cf086', '#45a356', '#1e5434');
+            px(ctx, cx + 4, cy - 10, 2, 10, '#8c5a38');
+            shadedSphere(ctx, cx + 5, cy - 11, 5, '#9cf086', '#45a356', '#1e5434');
+            // 3 Drifting riders in colorful inflatable tubes!
             const tubeCols = ['#ff5983', '#ffe169', '#a67cff'];
             for (let k = 0; k < 3; k++) {
                 const pt = ringPts[(f * 3 + k * 6) % ringPts.length];
                 shadedSphere(ctx, pt.x, pt.y, 4, '#ffffff', tubeCols[k], '#3d243b');
-                px(ctx, pt.x - 1, pt.y - 1, 2, 2, '#32bfe0');
+                px(ctx, pt.x - 1, pt.y - 3, 2, 2, '#ffdbac');
             }
+            // Arched wooden footbridge spanning the front channel!
+            shadedBox(ctx, cx - 7, h - 18, 14, 12, '#a86b3a', '#e8b37c', '#4d2a15');
+            for (let py = h - 16; py < h - 8; py += 3)
+                px(ctx, cx - 6, py, 12, 1, '#5c3419');
+            px(ctx, cx - 7, h - 18, 2, 12, '#f5d2a4');
+            px(ctx, cx + 5, h - 18, 2, 12, '#f5d2a4');
             frames.push(c);
         }
         return frames;

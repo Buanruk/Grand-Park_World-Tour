@@ -5,7 +5,7 @@
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "moduleResolution": "bundler",
     "rootDir": "src",
-    "outDir": "dist/v6",
+    "outDir": "dist/v7",
     "strict": true,
     "skipLibCheck": true,
     "noUnusedLocals": false,
