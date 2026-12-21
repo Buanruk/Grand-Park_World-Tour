@@ -5,6 +5,8 @@ export class ParkRenderer {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
+        this.nightCanvas = document.createElement('canvas');
+        this.nightCtx = this.nightCanvas.getContext('2d');
         this.atlas = atlas;
     }
     render(sim, camera, dpr, hoverTile, tool, selectedBuildingId, activePatrolStaffId) {
@@ -342,12 +344,46 @@ export class ParkRenderer {
             ctx.fillRect(-20, -20, mapW + 40, mapH + 40);
         }
         if (nightAlpha > 0.02) {
-            ctx.fillStyle = `rgba(14, 24, 58, ${nightAlpha.toFixed(3)})`;
-            ctx.fillRect(-20, -20, mapW + 40, mapH + 40);
-            // Additive glowing light halos around lamps, entrance, rides & shops!
+            // Offscreen darkness mask: punch soft light pools OUT of night darkness using 'destination-out'.
+            // This guarantees overlapping lights NEVER blow out or turn white, keeping the entire park crisp & clear!
+            const nw = mapW + 40;
+            const nh = mapH + 40;
+            if (this.nightCanvas.width !== nw || this.nightCanvas.height !== nh) {
+                this.nightCanvas.width = nw;
+                this.nightCanvas.height = nh;
+            }
+            const nctx = this.nightCtx;
+            nctx.globalCompositeOperation = 'source-over';
+            nctx.clearRect(0, 0, nw, nh);
+            nctx.fillStyle = `rgba(12, 22, 54, ${nightAlpha.toFixed(3)})`;
+            nctx.fillRect(0, 0, nw, nh);
+            // Punch clean circular illumination pools out of the darkness mask
             const glowStrength = Math.min(1, nightAlpha / 0.45);
+            nctx.globalCompositeOperation = 'destination-out';
+            for (const b of sim.grid.buildings.values()) {
+                if (b.broken)
+                    continue;
+                const lr = CATALOG[b.type].lightRadius ?? 0;
+                if (lr <= 0)
+                    continue;
+                const cx = (b.x + b.width * 0.5) * TILE_SIZE + 20;
+                const cy = (b.y + b.height * 0.5) * TILE_SIZE - (b.type === 'lamp' ? 14 : 6) + 20;
+                const rad = lr * TILE_SIZE * 0.72;
+                const cut = nctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+                cut.addColorStop(0, `rgba(0, 0, 0, ${(0.88 * glowStrength).toFixed(3)})`);
+                cut.addColorStop(0.55, `rgba(0, 0, 0, ${(0.45 * glowStrength).toFixed(3)})`);
+                cut.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                nctx.fillStyle = cut;
+                nctx.beginPath();
+                nctx.arc(cx, cy, rad, 0, Math.PI * 2);
+                nctx.fill();
+            }
+            nctx.globalCompositeOperation = 'source-over';
+            // Draw the carved starry-night darkness layer over the park
+            ctx.drawImage(this.nightCanvas, -20, -20);
+            // Subtle, cozy non-additive ('source-over') colored tint right at lamp/neon centers — never washes out!
             ctx.save();
-            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalCompositeOperation = 'source-over';
             for (const b of sim.grid.buildings.values()) {
                 if (b.broken)
                     continue;
@@ -356,25 +392,21 @@ export class ParkRenderer {
                     continue;
                 const cx = (b.x + b.width * 0.5) * TILE_SIZE;
                 const cy = (b.y + b.height * 0.5) * TILE_SIZE - (b.type === 'lamp' ? 14 : 6);
-                const rad = lr * TILE_SIZE * 0.85;
-                const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+                const rad = Math.min(lr * TILE_SIZE * 0.36, 46);
+                const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
                 if (b.type === 'haunted_temple') {
-                    grad.addColorStop(0, `rgba(100, 245, 220, ${(0.42 * glowStrength).toFixed(3)})`);
-                    grad.addColorStop(1, 'rgba(100, 245, 220, 0)');
+                    grad.addColorStop(0, `rgba(90, 240, 220, ${(0.16 * glowStrength).toFixed(3)})`);
+                    grad.addColorStop(1, 'rgba(90, 240, 220, 0)');
                 }
-                else if (b.type === 'ferris') {
-                    const neonColors = [
-                        'rgba(255, 110, 180,',
-                        'rgba(100, 220, 255,',
-                        'rgba(255, 225, 105,',
-                    ];
-                    const pick = neonColors[Math.floor(sim.simTime * 2) % neonColors.length];
-                    grad.addColorStop(0, `${pick} ${(0.5 * glowStrength).toFixed(3)})`);
+                else if (b.type === 'ferris' || b.type === 'arch_lights' || b.type === 'neon_sign') {
+                    const neonColors = ['rgba(255, 110, 180,', 'rgba(90, 220, 255,', 'rgba(255, 220, 110,'];
+                    const pick = neonColors[(Math.floor(sim.simTime * 2) + b.x) % neonColors.length];
+                    grad.addColorStop(0, `${pick} ${(0.18 * glowStrength).toFixed(3)})`);
                     grad.addColorStop(1, `${pick} 0)`);
                 }
                 else {
-                    grad.addColorStop(0, `rgba(255, 224, 130, ${(0.46 * glowStrength).toFixed(3)})`);
-                    grad.addColorStop(1, 'rgba(255, 180, 70, 0)');
+                    grad.addColorStop(0, `rgba(255, 215, 120, ${(0.11 * glowStrength).toFixed(3)})`);
+                    grad.addColorStop(1, 'rgba(255, 185, 80, 0)');
                 }
                 ctx.fillStyle = grad;
                 ctx.beginPath();
