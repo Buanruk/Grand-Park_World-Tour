@@ -55,10 +55,12 @@ export class ParkRenderer {
     ctx.fillStyle = '#9c6e44';
     ctx.fillRect(-5, -5, mapW + 10, mapH + 10);
 
-    // 1. Ground grass tiles
+    // 1. Ground grass tiles (classic RCT checkered mown lawn)
     for (let y = 0; y < sim.grid.height; y++) {
       for (let x = 0; x < sim.grid.width; x++) {
-        const variant = (x * 7 + y * 13) % this.atlas.grassTiles.length;
+        const isLight = ((x + y) & 1) === 0;
+        const hasFlower = ((x * 7 + y * 13) % 7) === 0;
+        const variant = isLight ? (hasFlower ? 2 : 0) : (hasFlower ? 3 : 1);
         ctx.drawImage(this.atlas.grassTiles[variant], x * TILE_SIZE, y * TILE_SIZE);
       }
     }

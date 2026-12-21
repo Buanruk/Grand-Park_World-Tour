@@ -551,39 +551,47 @@ function buildCamelSafari(b) {
     b.set('camel_safari_r1', vF);
     b.set('camel_safari_r3', vF.map(flipCanvasX));
 }
-// 20. AQUA COASTER / WATER ROLLER COASTER (4x2 & 2x4, 8 frames)
+// 20. AQUA COASTER / CLASSIC RCT TEAL LOG FLUME (4x2 & 2x4, 8 frames)
 function buildAquaCoaster(b) {
     const make = (vert) => {
         const w = vert ? TILE * 2 : TILE * 4;
-        const h = vert ? TILE * 4 + 18 : TILE * 2 + 24;
+        const h = vert ? TILE * 4 + 20 : TILE * 2 + 26;
         const frames = [];
         const total = 24;
         const pts = [];
         for (let i = 0; i < total; i++) {
             const t = (i / total) * Math.PI * 2;
-            const x = Math.round(w / 2 + Math.cos(t) * (vert ? 20 : 52));
-            const hill = Math.sin(t) < 0 ? Math.sin(t) * (vert ? 46 : 24) : Math.sin(t) * (vert ? 40 : 14);
+            const x = Math.round(w / 2 + Math.cos(t) * (vert ? 20 : 54));
+            const hill = Math.sin(t) < 0 ? Math.sin(t) * (vert ? 48 : 26) : Math.sin(t) * (vert ? 40 : 14);
             pts.push({ x, y: Math.round(h / 2 + 4 + hill) });
         }
         for (let f = 0; f < 8; f++) {
             const [c, ctx] = createCanvas(w, h);
             drawGroundShadow(ctx, w / 2, h - 9, w / 2 - 6, 8);
-            // Sparkling splashdown water lagoon!
-            shadedBox(ctx, 5, h - 26, w - 10, 19, '#28b8e0', '#9ef7ff', '#165882');
-            // White-and-turquoise coaster track plunging into the splash pool
+            // Timber supports under elevated teal water flume
+            for (let i = 0; i < total; i += 3) {
+                const pt = pts[i];
+                const ch = Math.max(4, h - 12 - pt.y);
+                px(ctx, pt.x - 1, pt.y + 2, 3, ch, '#4a3222');
+                px(ctx, pt.x, pt.y + 2, 1, ch, '#9c6e44');
+            }
+            // Sparkling splashdown water basin
+            shadedBox(ctx, 5, h - 24, w - 10, 17, '#1d94bd', '#8cf0ff', '#124c6e');
+            // Wide Classic Teal Water Flume Chute!
             for (let i = 0; i < total; i++) {
                 const p1 = pts[i], p2 = pts[(i + 1) % total];
-                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, INK, 5);
-                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#4ef0ff', 2);
+                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, '#14445c', 7);
+                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#2db8d9', 5);
+                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#9ef7ff', 2);
             }
-            // 3-Car Splash Boat Train with white water spray!
+            // Carved Wooden Log Boats splashing down the flume!
             const head = (f * 3) % total;
-            for (let car = 2; car >= 0; car--) {
-                const pt = pts[(head - car + total) % total];
-                shadedBox(ctx, pt.x - 5, pt.y - 6, 10, 7, car === 0 ? '#ffe169' : '#ff5983', '#ffffff', '#3d1c2e');
-                if (car === 0 && pt.y > h - 32) {
-                    pixelGlow(ctx, pt.x - 5, pt.y, '#ffffff', '#9ef7ff', 3);
-                    pixelGlow(ctx, pt.x + 5, pt.y, '#ffffff', '#9ef7ff', 3);
+            for (let boat = 0; boat < 2; boat++) {
+                const pt = pts[(head + boat * 12) % total];
+                shadedBox(ctx, pt.x - 6, pt.y - 5, 12, 6, '#9c5a2e', '#e09a5c', '#4a2210');
+                if (pt.y > h - 32) {
+                    pixelGlow(ctx, pt.x - 6, pt.y, '#ffffff', '#b5fbff', 3);
+                    pixelGlow(ctx, pt.x + 6, pt.y, '#ffffff', '#b5fbff', 3);
                 }
             }
             frames.push(c);

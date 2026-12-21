@@ -14,72 +14,74 @@ export function buildExtraWorldSprites(buildings) {
     buildArchLights(buildings);
 }
 /**
- * MEDIUM COASTER: Looping Dragon Coaster (4x3 & 3x4, 8 frames)
- * Features a bold 360° crimson-gold vertical loop, steel supports, dragon gate & 4-car train!
+ * MEDIUM COASTER: Classic RCT Red Steel Double-Loop Coaster over Blue Lake (4x3 & 3x4, 8 frames)
+ * Directly inspired by the iconic crimson double-looping coaster over water in RollerCoaster Tycoon!
  */
 function buildDragonCoaster(buildings) {
     const makeDragon = (vertical) => {
         const w = vertical ? TILE * 3 : TILE * 4;
-        const h = vertical ? TILE * 4 + 26 : TILE * 3 + 28;
+        const h = vertical ? TILE * 4 + 30 : TILE * 3 + 32;
         const frames = [];
         const cx = Math.floor(w / 2);
         const cy = Math.floor(h / 2) + 8;
-        const rx = vertical ? 34 : 50;
-        const ry = vertical ? 44 : 26;
+        const rx = vertical ? 35 : 52;
+        const ry = vertical ? 46 : 27;
         const trackPts = [];
         const total = 24;
         for (let i = 0; i < total; i++) {
             const t = (i / total) * Math.PI * 2;
-            const hill = Math.sin(t) < 0 ? Math.sin(t) * (ry + 12) : Math.sin(t) * ry;
+            const hill = Math.sin(t) < 0 ? Math.sin(t) * (ry + 16) : Math.sin(t) * ry;
             trackPts.push({ x: Math.round(cx + Math.cos(t) * rx), y: Math.round(cy + hill) });
         }
         for (let f = 0; f < 8; f++) {
             const [c, ctx] = createCanvas(w, h);
             drawGroundShadow(ctx, cx, h - 10, rx + 6, 11);
-            // Steel support columns
-            for (let i = 0; i < total; i += 3) {
+            // Shimmering Blue Park Lake underneath the loops (classic RCT look!)
+            shadedBox(ctx, 8, h - 54, w - 16, 42, '#2486b8', '#75d8ff', '#144b73', '#2e5942');
+            ditherRect(ctx, 12, h - 48, w - 24, 28, '#1d6e9c');
+            // Dark steel tubular support columns anchored in the lake
+            for (let i = 0; i < total; i += 2) {
                 const pt = trackPts[i];
                 const ch = Math.max(4, h - 14 - pt.y);
-                px(ctx, pt.x - 2, pt.y + 2, 4, ch, INK);
-                px(ctx, pt.x - 1, pt.y + 2, 2, ch, '#5a667d');
-                px(ctx, pt.x - 1, pt.y + 2, 1, ch, '#8fa0bd');
+                px(ctx, pt.x - 1, pt.y + 2, 3, ch, '#1f1c29');
+                px(ctx, pt.x, pt.y + 2, 1, ch, '#59536b');
             }
-            // Main banked crimson-and-gold outer track
+            // Deep Crimson Steel Track with subtle highlights
             for (let i = 0; i < total; i++) {
                 const p1 = trackPts[i];
                 const p2 = trackPts[(i + 1) % total];
-                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, INK, 5);
+                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, '#2e0e16', 5);
             }
             for (let i = 0; i < total; i++) {
                 const p1 = trackPts[i];
                 const p2 = trackPts[(i + 1) % total];
-                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#d93848', 3);
-                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#ffe169', 1);
+                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#b82532', 3);
+                pixelLine(ctx, p1.x, p1.y - 1, p2.x, p2.y - 1, '#ff737d', 1);
             }
-            // Dramatic 360° Vertical Loop in the center!
-            const loopCx = cx;
-            const loopCy = cy - 16;
-            const loopR = 20;
-            for (let i = 0; i < 36; i++) {
-                const a = (i / 36) * Math.PI * 2;
-                const lx = Math.round(loopCx + Math.cos(a) * loopR);
-                const ly = Math.round(loopCy + Math.sin(a) * loopR);
-                px(ctx, lx - 2, ly - 2, 5, 5, INK);
-                px(ctx, lx - 1, ly - 1, 3, 3, '#f5b82e');
-                px(ctx, lx, ly, 1, 1, '#ff5978');
+            // TWIN Dramatic 360° Red Steel Vertical Loops!
+            const loopCenters = vertical
+                ? [{ x: cx, y: cy - 22 }, { x: cx, y: cy + 8 }]
+                : [{ x: cx - 18, y: cy - 18 }, { x: cx + 18, y: cy - 14 }];
+            for (const lc of loopCenters) {
+                const loopR = 17;
+                for (let i = 0; i < 36; i++) {
+                    const a = (i / 36) * Math.PI * 2;
+                    const lx = Math.round(lc.x + Math.cos(a) * loopR);
+                    const ly = Math.round(lc.y + Math.sin(a) * loopR);
+                    px(ctx, lx - 2, ly - 2, 5, 5, '#2e0e16');
+                    px(ctx, lx - 1, ly - 1, 3, 3, '#c92a38');
+                    px(ctx, lx, ly - 1, 1, 1, '#ff8590');
+                }
             }
-            // Dragon-themed boarding station at bottom
-            shadedBox(ctx, cx - 22, h - 25, 44, 15, '#7a2232', '#c94458', '#3b0e18');
-            shadedBox(ctx, cx - 24, h - 31, 48, 7, '#e6a825', '#fff29c', '#7a4510');
-            pixelGlow(ctx, cx - 16, h - 28, '#ffffff', '#ffe169', 1);
-            pixelGlow(ctx, cx + 16, h - 28, '#ffffff', '#ffe169', 1);
-            // 4-Car Dragon Train zipping on outer track + loop sparkle!
+            // Wooden RCT Station Platform
+            shadedBox(ctx, cx - 22, h - 25, 44, 15, '#c7a475', '#fff0cc', '#634424');
+            shadedBox(ctx, cx - 24, h - 31, 48, 7, '#a82832', '#ff737d', '#4a0e16');
+            // 5-Car Sleek Red/Silver Looping Coaster Train!
             const head = (f * 3) % total;
-            for (let car = 3; car >= 0; car--) {
+            for (let car = 4; car >= 0; car--) {
                 const pt = trackPts[(head - car + total) % total];
-                shadedBox(ctx, pt.x - 5, pt.y - 7, 10, 8, car === 0 ? '#f5b82e' : '#e04252', car === 0 ? '#fff7bd' : '#ff949e', '#471422');
-                if (car === 0)
-                    pixelGlow(ctx, pt.x + 3, pt.y - 4, '#ffffff', '#ff9f43', 2);
+                shadedBox(ctx, pt.x - 5, pt.y - 7, 10, 7, car === 0 ? '#ffffff' : '#e03542', '#ffffff', '#471422');
+                px(ctx, pt.x - 3, pt.y - 5, 6, 2, '#1e1930');
             }
             frames.push(c);
         }
@@ -93,64 +95,69 @@ function buildDragonCoaster(buildings) {
     buildings.set('dragon_coaster_r3', vert.map(flipCanvasX));
 }
 /**
- * LARGE COASTER: Mega Hyper Coaster (5x3 & 3x5, 8 frames)
- * Twin soaring futuristic cyan-and-orange peaks, lattice steel towers, neon station & 5-car glowing bullet train!
+ * LARGE COASTER: Classic RCT Giant White-Lattice Wooden Coaster (5x3 & 3x5, 8 frames)
+ * Directly inspired by the iconic towering white-painted wooden coaster with 3 huge camelback hills & crimson rails!
  */
 function buildMegaCoaster(buildings) {
     const makeMega = (vertical) => {
         const w = vertical ? TILE * 3 : TILE * 5;
-        const h = vertical ? TILE * 5 + 34 : TILE * 3 + 42;
+        const h = vertical ? TILE * 5 + 38 : TILE * 3 + 48;
         const frames = [];
         const cx = Math.floor(w / 2);
-        const cy = Math.floor(h / 2) + 12;
-        const rx = vertical ? 36 : 66;
-        const ry = vertical ? 56 : 26;
+        const cy = Math.floor(h / 2) + 14;
+        const rx = vertical ? 37 : 68;
+        const ry = vertical ? 58 : 26;
         const total = 32;
         const trackPts = [];
         for (let i = 0; i < total; i++) {
             const t = (i / total) * Math.PI * 2;
             const x = Math.round(cx + Math.cos(t) * rx);
-            // Double soaring twin camelback peaks on the upper arc!
-            const twinPeak = Math.sin(t) < 0 ? Math.abs(Math.sin(t * 2)) * 26 + 14 : 0;
-            const y = Math.round(cy + Math.sin(t) * ry - twinPeak);
+            // 3 Classic Undulating Camelback Hills along the upper half!
+            const camel = Math.sin(t) < 0 ? Math.abs(Math.sin(t * 3)) * 28 + 16 : 0;
+            const y = Math.round(cy + Math.sin(t) * ry - camel);
             trackPts.push({ x, y });
         }
         for (let f = 0; f < 8; f++) {
             const [c, ctx] = createCanvas(w, h);
             drawGroundShadow(ctx, cx, h - 10, rx + 8, 12);
-            // Towering sci-fi steel truss supports
-            for (let i = 0; i < total; i += 3) {
+            // Iconic Dense WHITE WOODEN LATTICE TRESTLE WALL under every hill!
+            for (let i = 0; i < total; i++) {
                 const pt = trackPts[i];
-                const ch = Math.max(4, h - 14 - pt.y);
-                px(ctx, pt.x - 2, pt.y + 2, 5, ch, INK);
-                px(ctx, pt.x - 1, pt.y + 2, 3, ch, '#3f4f6b');
-                px(ctx, pt.x - 1, pt.y + 2, 1, ch, '#7994bd');
+                const baseY = h - 14;
+                const ch = Math.max(4, baseY - pt.y);
+                // Vertical white timber posts
+                px(ctx, pt.x - 1, pt.y + 2, 3, ch, '#8c99ad');
+                px(ctx, pt.x, pt.y + 2, 1, ch, '#f5f8fc');
+                // Horizontal white cross-beams every 6px to create the unmistakable RCT wooden lattice!
+                for (let hy = pt.y + 6; hy < baseY; hy += 6) {
+                    px(ctx, pt.x - 3, hy, 6, 1, '#dbe6f2');
+                    px(ctx, pt.x - 3, hy + 1, 6, 1, '#758299');
+                }
             }
-            // Glowing Neon Cyan & Hyper-Orange Double Track!
+            // Crimson-Red Classic Wooden Coaster Track Rails & White Catwalk Handrail!
             for (let i = 0; i < total; i++) {
                 const p1 = trackPts[i];
                 const p2 = trackPts[(i + 1) % total];
-                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, INK, 6);
+                pixelLine(ctx, p1.x - 2, p1.y - 2, p2.x - 2, p2.y - 2, '#3d151b', 6);
             }
             for (let i = 0; i < total; i++) {
                 const p1 = trackPts[i];
                 const p2 = trackPts[(i + 1) % total];
-                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#32c8e8', 3);
-                pixelLine(ctx, p1.x, p1.y, p2.x, p2.y, '#ff8c42', 1);
+                pixelLine(ctx, p1.x - 1, p1.y - 1, p2.x - 1, p2.y - 1, '#c9323d', 4);
+                pixelLine(ctx, p1.x, p1.y - 2, p2.x, p2.y - 2, '#ffffff', 1); // white handrail
             }
-            // Futuristic Mega Station House with cyan hologram roof
-            shadedBox(ctx, cx - 28, h - 26, 56, 16, '#2d3b54', '#5b749e', '#171f2e');
-            shadedBox(ctx, cx - 30, h - 33, 60, 8, '#32c8e8', '#b5fbff', '#1b6685');
+            // Grand Classic Wooden Station House
+            shadedBox(ctx, cx - 28, h - 26, 56, 16, '#d9b484', '#fff0cc', '#755332');
+            shadedBox(ctx, cx - 30, h - 33, 60, 8, '#b82c36', '#ff7a85', '#521119');
             for (let lx = cx - 22; lx <= cx + 22; lx += 11) {
-                pixelGlow(ctx, lx, h - 29, '#ffffff', '#4ef0ff', 1);
+                pixelGlow(ctx, lx, h - 29, '#ffffff', '#ffe169', 1);
             }
-            // 5-Car Glowing Hyper Coaster Train!
+            // 6-Car Classic Wooden Coaster Train!
             const head = (f * 4) % total;
-            for (let car = 4; car >= 0; car--) {
+            for (let car = 5; car >= 0; car--) {
                 const pt = trackPts[(head - car + total) % total];
-                shadedBox(ctx, pt.x - 5, pt.y - 7, 10, 8, car === 0 ? '#4ef0ff' : car % 2 === 0 ? '#ff8c42' : '#f5c542', '#ffffff', '#232b42');
-                if (car === 0)
-                    pixelGlow(ctx, pt.x + 3, pt.y - 4, '#ffffff', '#4ef0ff', 2);
+                shadedBox(ctx, pt.x - 5, pt.y - 7, 10, 7, car === 0 ? '#f5c542' : car % 2 === 0 ? '#e03b48' : '#3680c9', '#ffffff', '#2b192e');
+                px(ctx, pt.x - 3, pt.y - 5, 6, 2, '#241b2e');
             }
             frames.push(c);
         }

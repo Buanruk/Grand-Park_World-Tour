@@ -96,36 +96,44 @@ export class SpriteAtlas {
   }
 
   private buildGrass(): void {
-    // Rich sunlit meadow grass with hue-shifted shadow blades & subtle dither patches
+    // Classic RollerCoaster Tycoon checkered mown-lawn grass (even = sunlit, odd = rich emerald)
     for (let v = 0; v < 4; v++) {
       const [c, ctx] = createCanvas(TILE_SIZE, TILE_SIZE);
-      px(ctx, 0, 0, TILE_SIZE, TILE_SIZE, v % 2 === 0 ? '#6ebd66' : '#68b562');
+      const isLight = v % 2 === 0;
+      const base = isLight ? '#67b249' : '#569c3d';
+      const hi = isLight ? '#7ac658' : '#65ad49';
+      const sh = isLight ? '#55993b' : '#468431';
+      px(ctx, 0, 0, TILE_SIZE, TILE_SIZE, base);
 
-      // Subtle darker turf patches
-      if (v === 1) ditherRect(ctx, 4, 14, 10, 8, '#5ea65b');
-      if (v === 3) ditherRect(ctx, 16, 4, 10, 8, '#7ad16e');
+      // Subtle RCT mown-lawn tile bevel & texture
+      px(ctx, 0, 0, TILE_SIZE, 1, hi);
+      px(ctx, 0, 0, 1, TILE_SIZE, hi);
+      px(ctx, 0, TILE_SIZE - 1, TILE_SIZE, 1, sh);
+      px(ctx, TILE_SIZE - 1, 0, 1, TILE_SIZE, sh);
+      ditherRect(ctx, 3, 4, 10, 6, isLight ? '#72bd52' : '#4e9137');
+      ditherRect(ctx, 18, 18, 10, 8, sh);
 
       const tufts = [
-        [4, 6],
-        [18, 5],
-        [25, 15],
-        [9, 23],
-        [21, 25],
+        [5, 7],
+        [20, 6],
+        [24, 16],
+        [8, 22],
+        [19, 25],
       ];
       for (let i = 0; i < tufts.length; i++) {
-        const tx = ((tufts[i][0] + v * 5) % 26) + 2;
-        const ty = ((tufts[i][1] + v * 7) % 26) + 2;
-        px(ctx, tx, ty + 1, 3, 1, '#498750');
-        px(ctx, tx, ty, 1, 1, '#8be077');
-        px(ctx, tx + 2, ty - 1, 1, 2, '#9cf086');
+        const tx = ((tufts[i][0] + v * 5) % 24) + 3;
+        const ty = ((tufts[i][1] + v * 7) % 24) + 3;
+        px(ctx, tx, ty + 1, 3, 1, sh);
+        px(ctx, tx, ty, 1, 1, hi);
+        px(ctx, tx + 2, ty - 1, 1, 2, isLight ? '#8bd968' : '#73bf54');
       }
 
       if (v === 2) {
         px(ctx, 11, 13, 3, 3, '#fff9db');
         px(ctx, 12, 14, 1, 1, '#f4b942');
       } else if (v === 3) {
-        px(ctx, 22, 9, 3, 3, '#ffd6e8');
-        px(ctx, 23, 10, 1, 1, '#ffe169');
+        px(ctx, 21, 9, 3, 3, '#ffd6e8');
+        px(ctx, 22, 10, 1, 1, '#ffe169');
       }
       this.grassTiles.push(c);
     }
