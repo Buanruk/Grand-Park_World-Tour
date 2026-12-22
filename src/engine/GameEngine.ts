@@ -11,6 +11,7 @@ import {
   LandPlotId,
   MarketingType,
   ParkStats,
+  RideCamTelemetry,
   Rotation,
   SaveData,
   SpeedMode,
@@ -45,6 +46,7 @@ export interface EngineCallbacks {
   onAuthChange?: (user: UserAccount | null) => void;
   onVisitChange?: (visit: VisitState | null) => void;
   onWalkChange?: (active: boolean, nearby: BuildingInstance | null) => void;
+  onRideCamChange?: (telemetry: RideCamTelemetry) => void;
   onToast?: (message: string, kind?: 'info' | 'warn' | 'good') => void;
 }
 
@@ -86,6 +88,8 @@ export class GameEngine {
   };
   private touchMoveVec = { x: 0, y: 0 };
   private lastNearbyRideId: string | null = null;
+  private rideCamStartedFromWalk = false;
+  private rideCamUiTimer = 0;
 
   private callbacks: EngineCallbacks;
   private rafId = 0;
@@ -147,7 +151,9 @@ export class GameEngine {
       this.lastFrameTime = now;
 
       this.updateCameraKeyboard(rawDt);
-      if (this.walkAvatar.active) {
+      if (this.walkAvatar.ridingBuildingId) {
+        this.updateRideCam(rawDt);
+      } else if (this.walkAvatar.active) {
         this.updateWalkAvatar(rawDt);
       }
 
@@ -1149,6 +1155,10 @@ export class GameEngine {
         return;
       }
       if (e.code === 'Escape') {
+        if (this.walkAvatar.ridingBuildingId) {
+          this.stopRideCam();
+          return;
+        }
         this.setTool({ kind: 'select' });
         return;
       }
@@ -1188,14 +1198,23 @@ export class GameEngine {
         this.spaceHeld = false;
         this.spaceDragged = false;
         this.updateCanvasCursor();
-        if (!wasDragged) this.setSpeed(this.speed === 0 ? 1 : 0);
+        if (!wasDragged) {
+          if (this.walkAvatar.ridingBuildingId) {
+            this.triggerRideCamCheer();
+          } else {
+            this.setSpeed(this.speed === 0 ? 1 : 0);
+          }
+        }
       }
     });
   }
 
-  // ---- Planet Coaster Walk-in-Park Mode ----
+  // ---- Planet Coaster Walk-in-Park Mode & Interactive Ride Cam ----
 
   toggleWalkMode(): void {
+    if (this.walkAvatar.ridingBuildingId) {
+      this.stopRideCam(false);
+    }
     const next = !this.walkAvatar.active;
     this.walkAvatar.active = next;
     this.walkAvatar.ridingBuildingId = null;
@@ -1208,14 +1227,13 @@ export class GameEngine {
       this.selectedGuestId = null;
       this.callbacks.onSelectBuilding?.(null);
       this.callbacks.onSelectGuest?.(null);
-      // Spawn player right near camera center if inside bounds, else entrance gate
       const tx = Math.max(1, Math.min(GRID_WIDTH - 2, Math.floor(this.camera.x / TILE_SIZE)));
       const ty = Math.max(2, Math.min(GRID_HEIGHT - 2, Math.floor(this.camera.y / TILE_SIZE)));
       this.walkAvatar.x = tx + 0.5;
       this.walkAvatar.y = ty + 0.5;
       this.camera.zoom = 2.25;
       this.audio.playClick();
-      this.callbacks.onToast?.('🚶 โหมดเดินชมสวนเปิดแล้ว! ใช้ WASD / ปุ่มลูกศร หรือจอยบนจอเพื่อเดินเล่น', 'good');
+      this.callbacks.onToast?.('🚶 โหมดเดินชมสวนเปิดแล้ว! เดินไปใกล้เครื่องเล่นเพื่อกดขึ้นเล่นจริงได้เลย', 'good');
     } else {
       this.camera.zoom = window.innerWidth < 768 ? 0.9 : 1.35;
       this.audio.playClick();
@@ -1230,14 +1248,14 @@ export class GameEngine {
 
   getNearbyRideForAvatar(): BuildingInstance | null {
     let best: BuildingInstance | null = null;
-    let bestDist = 2.4;
+    let bestDist = 2.6;
     for (const b of this.sim.grid.buildings.values()) {
       const cat = CATALOG[b.type].category;
       if (cat !== 'ride' && cat !== 'shop') continue;
       const cx = b.x + b.width * 0.5;
       const cy = b.y + b.height * 0.5;
       const d = Math.hypot(cx - this.walkAvatar.x, cy - this.walkAvatar.y);
-      const reach = Math.max(b.width, b.height) * 0.65 + 1.15;
+      const reach = Math.max(b.width, b.height) * 0.65 + 1.25;
       if (d <= reach && d < bestDist + reach * 0.35) {
         best = b;
         bestDist = d;
@@ -1254,34 +1272,237 @@ export class GameEngine {
       return;
     }
     const def = CATALOG[target.type];
-    this.walkAvatar.ridingBuildingId = target.id;
-    this.walkAvatar.rideTimer = 4.0;
-    this.audio.playFireworks();
-    this.sim.addFloatingText(target.x + target.width * 0.5, target.y, `🎉 สนุกกับ ${def.name}!`, '#ffe169');
-    this.callbacks.onToast?.(`🎢 กำลังสัมผัสประสบการณ์ "${def.name}" แบบใกล้ชิด!`, 'good');
-    this.callbacks.onWalkChange?.(true, target);
+    if (def.category === 'ride') {
+      this.startRideCam(target.id, true);
+      return;
+    }
+    // Shop quick snack interaction!
+    this.audio.playCoin();
+    this.sim.addFloatingText(target.x + 0.5, target.y, `😋 อร่อยที่ ${def.name}!`, '#ffe169');
+    this.callbacks.onToast?.(`🍧 แวะชิมของอร่อยที่ "${def.name}" สดชื่นสุดๆ!`, 'good');
+  }
+
+  startRideCam(buildingId: string, fromWalk = false): void {
+    const b = this.sim.grid.buildings.get(buildingId);
+    if (!b) return;
+    const def = CATALOG[b.type];
+    if (def.category !== 'ride') return;
+    if (b.broken) {
+      this.audio.playError();
+      this.callbacks.onToast?.(`🔧 "${def.name}" เสียอยู่ ต้องซ่อมก่อนขึ้นเล่นครับ`, 'warn');
+      return;
+    }
+
+    // Clear previous ridden building if switching
+    if (this.walkAvatar.ridingBuildingId) {
+      const prev = this.sim.grid.buildings.get(this.walkAvatar.ridingBuildingId);
+      if (prev) prev.playerRiding = false;
+    }
+
+    this.rideCamStartedFromWalk = fromWalk || this.walkAvatar.active;
+    this.walkAvatar.ridingBuildingId = b.id;
+    this.walkAvatar.handsUpTimer = 0.8;
+    b.playerRiding = true;
+    if (b.ridePhase === 'boarding') {
+      b.ridePhase = 'launching';
+    }
+    if (this.speed === 0) {
+      this.setSpeed(1);
+    }
+
+    this.selectedBuildingId = null;
+    this.selectedGuestId = null;
+    this.callbacks.onSelectBuilding?.(null);
+    this.callbacks.onSelectGuest?.(null);
+    this.audio.playRideDispatch();
+    this.sim.addFloatingText(b.x + b.width * 0.5, b.y, `🎢 ออกตัว ${def.name}!`, '#8cf0ff');
+    this.emitRideCamTelemetry(b);
+  }
+
+  stopRideCam(restoreWalk = true): void {
+    const curId = this.walkAvatar.ridingBuildingId;
+    if (curId) {
+      const b = this.sim.grid.buildings.get(curId);
+      if (b) {
+        b.playerRiding = false;
+        b.boostTimer = 0;
+        this.walkAvatar.x = b.x + b.width * 0.5;
+        this.walkAvatar.y = Math.min(GRID_HEIGHT - 0.6, b.y + b.height + 0.45);
+      }
+    }
+    this.walkAvatar.ridingBuildingId = null;
+    this.walkAvatar.handsUpTimer = 0;
+    this.audio.playClick();
+
+    if (restoreWalk && this.rideCamStartedFromWalk) {
+      this.walkAvatar.active = true;
+      this.camera.zoom = 2.25;
+      this.callbacks.onWalkChange?.(true, this.getNearbyRideForAvatar());
+    } else {
+      this.walkAvatar.active = false;
+      this.camera.zoom = window.innerWidth < 768 ? 1.0 : 1.45;
+      this.callbacks.onWalkChange?.(false, null);
+    }
+    this.callbacks.onRideCamChange?.({
+      active: false,
+      building: null,
+      speedKmh: 0,
+      gForce: 1,
+      phaseLabel: '',
+      actionLabel: '',
+      handsUp: false,
+    });
+  }
+
+  triggerRideCamCheer(): void {
+    const curId = this.walkAvatar.ridingBuildingId;
+    const b = curId ? this.sim.grid.buildings.get(curId) : null;
+    if (!b) return;
+    this.walkAvatar.handsUpTimer = 2.0;
+    this.audio.playThrillCheer();
+    const pt = this.renderer.getRideVehiclePoint(b, 0, Math.max(1, b.occupants.length + 1));
+    this.sim.addFloatingText(pt.x / TILE_SIZE, pt.y / TILE_SIZE - 0.5, '🙌 วู้ววว! สนุกสุดๆ ♥', '#ffe169');
+    // Boost happiness of all guests riding or nearby!
+    for (const g of this.sim.guests) {
+      if (b.occupants.includes(g.id) || Math.hypot(g.x - (b.x + b.width / 2), g.y - (b.y + b.height / 2)) <= 4.5) {
+        g.happiness = Math.min(100, g.happiness + 8);
+        g.fun = Math.min(100, g.fun + 10);
+      }
+    }
+    this.emitRideCamTelemetry(b);
+  }
+
+  triggerRideCamSpecial(): void {
+    const curId = this.walkAvatar.ridingBuildingId;
+    const b = curId ? this.sim.grid.buildings.get(curId) : null;
+    if (!b) return;
+    const def = CATALOG[b.type];
+    const isWater =
+      def.theme === 'water' ||
+      b.type.includes('boat') ||
+      b.type.includes('rapid') ||
+      b.type.includes('gondola') ||
+      b.type.includes('splash') ||
+      b.type.includes('cruise');
+    const isView = b.type === 'ferris' || b.type === 'neon_wheel' || b.type === 'balloon' || b.type === 'eiffel_view';
+
+    const pt = this.renderer.getRideVehiclePoint(b, 0, Math.max(1, b.occupants.length + 1));
+    const wx = pt.x / TILE_SIZE;
+    const wy = pt.y / TILE_SIZE;
+
+    if (isWater) {
+      this.audio.playSplash();
+      b.boostTimer = 2.5;
+      this.sim.addFloatingText(wx, wy - 0.5, '💦 ซ่าาา! สาดน้ำกระจาย!', '#7ce8ff');
+      for (let i = 0; i < 14; i++) {
+        this.sim.fireworks.push({
+          x: wx,
+          y: wy - 0.2,
+          vx: (Math.random() - 0.5) * 3.4,
+          vy: -1.8 - Math.random() * 2.0,
+          color: i % 2 === 0 ? '#ffffff' : '#6ef5ff',
+          life: 0,
+          maxLife: 0.75,
+          size: 3,
+        });
+      }
+    } else if (isView) {
+      this.audio.playFireworks();
+      this.sim.launchFireworks(4);
+      this.sim.addFloatingText(wx, wy - 0.5, '📸 แชะ! วิวสวยระดับ 5 ดาว!', '#ffe169');
+    } else {
+      this.audio.playTurboBoost();
+      b.boostTimer = 3.5;
+      this.walkAvatar.handsUpTimer = 2.5;
+      this.sim.addFloatingText(wx, wy - 0.5, '⚡ เทอร์โบบูสต์!!', '#ff9f43');
+    }
+    this.emitRideCamTelemetry(b);
+  }
+
+  cycleNextRideCam(): void {
+    const rides = Array.from(this.sim.grid.buildings.values()).filter(
+      (b) => CATALOG[b.type].category === 'ride' && !b.broken
+    );
+    if (rides.length === 0) return;
+    const idx = rides.findIndex((r) => r.id === this.walkAvatar.ridingBuildingId);
+    const next = rides[(idx + 1) % rides.length];
+    this.startRideCam(next.id, this.rideCamStartedFromWalk);
+  }
+
+  private getSpecialActionLabel(b: BuildingInstance): string {
+    const def = CATALOG[b.type];
+    if (
+      def.theme === 'water' ||
+      b.type.includes('boat') ||
+      b.type.includes('rapid') ||
+      b.type.includes('gondola') ||
+      b.type.includes('splash') ||
+      b.type.includes('cruise')
+    ) {
+      return '💦 สาดน้ำ!';
+    }
+    if (b.type === 'ferris' || b.type === 'neon_wheel' || b.type === 'balloon' || b.type === 'eiffel_view') {
+      return '📸 ถ่ายรูปวิว!';
+    }
+    return '⚡ บูสต์สปีด!';
+  }
+
+  private emitRideCamTelemetry(b: BuildingInstance): void {
+    const totalSlots = Math.max(1, Math.min(6, b.occupants.length) + 1);
+    const pt = this.renderer.getRideVehiclePoint(b, 0, totalSlots);
+    const isCoaster = b.type.includes('coaster') || b.type === 'shinkansen' || b.type === 'looping_star' || b.type === 'timber_wolf' || b.type === 'inverted_raptor';
+    const maxKmh = isCoaster ? 105 : b.type.includes('drop') || b.type === 'space_shuttle' ? 92 : 48;
+    const speedKmh = Math.round(b.rideSpeed * maxKmh * (0.55 + pt.thrill * 0.55));
+    const gForce = Number((1.0 + b.rideSpeed * pt.thrill * (isCoaster ? 2.4 : 1.4)).toFixed(1));
+
+    this.callbacks.onRideCamChange?.({
+      active: true,
+      building: b,
+      speedKmh,
+      gForce,
+      phaseLabel: pt.phaseNote,
+      actionLabel: this.getSpecialActionLabel(b),
+      handsUp: (this.walkAvatar.handsUpTimer ?? 0) > 0 || pt.armsUp,
+    });
+  }
+
+  private updateRideCam(rawDt: number): void {
+    const a = this.walkAvatar;
+    const curId = a.ridingBuildingId;
+    const b = curId ? this.sim.grid.buildings.get(curId) : null;
+    if (!b || b.broken) {
+      this.stopRideCam();
+      return;
+    }
+
+    if ((a.handsUpTimer ?? 0) > 0) {
+      a.handsUpTimer = Math.max(0, (a.handsUpTimer ?? 0) - rawDt);
+    }
+
+    const totalSlots = Math.max(1, Math.min(6, b.occupants.length) + 1);
+    const pt = this.renderer.getRideVehiclePoint(b, 0, totalSlots);
+
+    // Subtle high-G thrill shake when plunging at full speed!
+    const shakeAmp = b.rideSpeed > 1.15 && pt.thrill > 0.7 ? (b.boostTimer > 0 ? 2.6 : 1.4) : 0;
+    const sx = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp : 0;
+    const sy = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp : 0;
+
+    this.camera.x += (pt.x + sx - this.camera.x) * Math.min(1, rawDt * 12);
+    this.camera.y += (pt.y - 6 + sy - this.camera.y) * Math.min(1, rawDt * 12);
+
+    const targetZoom = 2.45 + pt.thrill * 0.22 + (b.boostTimer > 0 ? 0.12 : 0);
+    this.camera.zoom += (Math.min(MAX_ZOOM, targetZoom) - this.camera.zoom) * Math.min(1, rawDt * 5);
+    this.clampCamera();
+
+    this.rideCamUiTimer += rawDt;
+    if (this.rideCamUiTimer >= 0.15) {
+      this.rideCamUiTimer = 0;
+      this.emitRideCamTelemetry(b);
+    }
   }
 
   private updateWalkAvatar(rawDt: number): void {
     const a = this.walkAvatar;
-    if (a.ridingBuildingId) {
-      const b = this.sim.grid.buildings.get(a.ridingBuildingId);
-      a.rideTimer -= rawDt;
-      if (b) {
-        const tx = (b.x + b.width * 0.5) * TILE_SIZE;
-        const ty = (b.y + b.height * 0.5) * TILE_SIZE;
-        this.camera.x += (tx - this.camera.x) * Math.min(1, rawDt * 8);
-        this.camera.y += (ty - this.camera.y) * Math.min(1, rawDt * 8);
-        this.camera.zoom = 2.55;
-      }
-      if (a.rideTimer <= 0 || !b) {
-        a.ridingBuildingId = null;
-        this.camera.zoom = 2.25;
-        this.callbacks.onWalkChange?.(true, this.getNearbyRideForAvatar());
-      }
-      return;
-    }
-
     let vx = this.touchMoveVec.x;
     let vy = this.touchMoveVec.y;
     if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft')) vx -= 1;

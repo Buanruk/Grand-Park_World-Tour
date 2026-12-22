@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@500;700&family=Silkscreen:wght@400;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/ui/styles.css?v=13" />
+    <link rel="stylesheet" href="./src/ui/styles.css?v=14" />
   </head>
   <body>
     <div id="app">
@@ -196,6 +196,26 @@
         <div id="progress-body" class="finance-body"></div>
       </aside>
 
+      <!-- Interactive Ride Cam & Mini-Play Dashboard -->
+      <div id="ridecam-hud" class="hidden">
+        <div class="ridecam-card pixel-panel">
+          <div class="ridecam-top">
+            <strong id="ridecam-title">🎢 Ride Cam</strong>
+            <span id="ridecam-phase" class="badge badge-sky">กำลังออกตัว</span>
+          </div>
+          <div class="ridecam-meters">
+            <span class="ridecam-pill">⚡ <strong id="ridecam-speed">0</strong> กม./ชม.</span>
+            <span class="ridecam-pill">🌀 <strong id="ridecam-gforce">1.0</strong> G</span>
+          </div>
+          <div class="ridecam-actions">
+            <button id="btn-ridecam-cheer" class="pixel-btn sm-btn good-btn" title="ชูมือกรี๊ดเพิ่มความสนุก (Space)">🙌 ชูมือกรี๊ด!</button>
+            <button id="btn-ridecam-special" class="pixel-btn sm-btn">⚡ บูสต์สปีด!</button>
+            <button id="btn-ridecam-next" class="pixel-btn sm-btn" title="สลับไปนั่งเครื่องเล่นถัดไป">⏭️ คันถัดไป</button>
+            <button id="btn-ridecam-exit" class="pixel-btn sm-btn danger-btn" title="ลงจากเครื่องเล่น (ESC)">🚪 ลง</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Planet Coaster Walk-in-Park Mode Overlay HUD -->
       <div id="walk-hud" class="hidden">
         <div class="walk-top-banner pixel-panel">
@@ -346,6 +366,6 @@
       </footer>
     </div>
 
-    <script type="module" src="./dist/v13/main.js"></script>
+    <script type="module" src="./dist/v14/main.js"></script>
   </body>
 </html>

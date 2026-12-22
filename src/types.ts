@@ -222,6 +222,17 @@ export interface WalkAvatarState {
   walkPhase: number;
   ridingBuildingId: string | null;
   rideTimer: number;
+  handsUpTimer?: number;
+}
+
+export interface RideCamTelemetry {
+  active: boolean;
+  building: BuildingInstance | null;
+  speedKmh: number;
+  gForce: number;
+  phaseLabel: string;
+  actionLabel: string;
+  handsUp: boolean;
 }
 
 export type Rotation = 0 | 1 | 2 | 3; // 0°, 90°, 180°, 270°
@@ -270,6 +281,8 @@ export interface BuildingDef {
   description: string;
 }
 
+export type RideLifecyclePhase = 'boarding' | 'launching' | 'running' | 'braking';
+
 export interface BuildingInstance {
   id: string;
   type: BuildingType;
@@ -287,6 +300,13 @@ export interface BuildingInstance {
   totalRevenue: number;
   totalVisits: number;
   animOffset: number;
+  // Real Ride Lifecycle & Ride Cam state
+  ridePhase: RideLifecyclePhase;
+  rideSpeed: number;
+  rideAnimTime: number;
+  boardingTimer: number;
+  playerRiding: boolean;
+  boostTimer: number;
 }
 
 export interface GridPoint {

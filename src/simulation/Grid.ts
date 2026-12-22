@@ -182,6 +182,12 @@ export class ParkGrid {
       totalRevenue: options?.totalRevenue ?? 0,
       totalVisits: options?.totalVisits ?? 0,
       animOffset: Math.random() * 10,
+      ridePhase: 'boarding',
+      rideSpeed: 0,
+      rideAnimTime: 0,
+      boardingTimer: 0,
+      playerRiding: false,
+      boostTimer: 0,
     };
 
     this.buildings.set(id, instance);

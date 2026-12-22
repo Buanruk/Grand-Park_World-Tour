@@ -114,6 +114,27 @@ export class AudioEngine {
         this.playTone(1046, 0.22, 'triangle', 0.08, 0.24);
         this.playTone(1319, 0.18, 'sine', 0.06, 0.34, 880);
     }
+    playRideDispatch() {
+        // Classic station dispatch bell + launch chime!
+        this.playTone(880, 0.08, 'triangle', 0.07, 0);
+        this.playTone(1174.66, 0.14, 'triangle', 0.08, 0.09);
+    }
+    playThrillCheer() {
+        // Exciting high-speed whoosh + joyful coaster scream/cheer!
+        this.playTone(587, 0.09, 'sine', 0.07, 0, 987);
+        this.playTone(880, 0.16, 'triangle', 0.08, 0.06, 1318);
+    }
+    playSplash() {
+        // Crisp bubbly water cannon / flume splash!
+        this.playTone(420, 0.08, 'sawtooth', 0.05, 0, 180);
+        this.playTone(640, 0.11, 'triangle', 0.06, 0.04, 240);
+    }
+    playTurboBoost() {
+        // Arcade turbo boost arpeggio!
+        this.playTone(392, 0.06, 'square', 0.06, 0, 523);
+        this.playTone(523, 0.06, 'square', 0.06, 0.05, 784);
+        this.playTone(784, 0.14, 'sawtooth', 0.07, 0.1, 1175);
+    }
     toggleMute() {
         this.muted = !this.muted;
         return this.muted;

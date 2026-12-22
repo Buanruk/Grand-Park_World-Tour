@@ -152,7 +152,7 @@ export class ParkRenderer {
         items.sort((a, b) => a.sortY - b.sortY);
         for (const item of items) {
             if (item.kind === 'building') {
-                this.drawBuilding(sim, item.b, selectedBuildingId, tool);
+                this.drawBuilding(sim, item.b, selectedBuildingId, tool, walkAvatar);
             }
             else if (item.kind === 'guest') {
                 this.drawGuest(item.g, sim.weather === 'rainy', sim.simTime);
@@ -218,6 +218,33 @@ export class ParkRenderer {
         if (sim.season !== 'normal') {
             this.drawSeasonOverlay(cw, ch, dpr, sim.season, sim.simTime);
         }
+        if (walkAvatar?.ridingBuildingId) {
+            const rb = sim.grid.buildings.get(walkAvatar.ridingBuildingId);
+            if (rb && rb.rideSpeed > 1.05) {
+                this.drawRideCamSpeedLines(cw, ch, dpr, sim.simTime, rb.rideSpeed);
+            }
+        }
+    }
+    drawRideCamSpeedLines(cw, ch, dpr, simTime, rideSpeed) {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        const intensity = Math.min(1, (rideSpeed - 1.0) / 1.0);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.28 * intensity).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.5, 2 * dpr);
+        const cx = cw / 2;
+        const cy = ch / 2;
+        const maxR = Math.hypot(cx, cy);
+        for (let i = 0; i < 22; i++) {
+            const ang = (i / 22) * Math.PI * 2 + Math.sin(simTime * 3 + i) * 0.08;
+            const r0 = maxR * (0.48 + (((simTime * 2.4 + i * 0.17) % 1) * 0.35));
+            const r1 = Math.min(maxR, r0 + 55 * dpr * (0.6 + intensity));
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+            ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+            ctx.stroke();
+        }
+        ctx.restore();
     }
     drawSeasonOverlay(cw, ch, dpr, season, simTime) {
         const ctx = this.ctx;
@@ -563,10 +590,17 @@ export class ParkRenderer {
         }
         ctx.restore();
     }
-    drawBuilding(sim, b, selectedBuildingId, tool) {
+    drawBuilding(sim, b, selectedBuildingId, tool, walkAvatar) {
         const ctx = this.ctx;
+        const def = CATALOG[b.type];
         const isPickedForMove = tool.kind === 'move' && tool.pickedBuildingId === b.id;
-        const animTime = b.broken ? 0 : sim.simTime + b.animOffset;
+        // Real Ride Lifecycle: rides only animate according to their actual b.rideAnimTime!
+        // Empty rides stay parked calmly at the station (frame 0) until guests or the player board!
+        const animTime = b.broken
+            ? 0
+            : def.category === 'ride'
+                ? b.rideAnimTime
+                : sim.simTime + b.animOffset;
         const sprite = this.atlas.getBuildingFrame(b.type, animTime, b.rotation);
         const footX = b.x * TILE_SIZE;
         const footBottomY = (b.y + b.height) * TILE_SIZE;
@@ -578,16 +612,20 @@ export class ParkRenderer {
             ctx.filter = 'saturate(0.55) brightness(0.9)';
         ctx.drawImage(sprite, footX, drawY);
         ctx.restore();
-        // Render REAL VISIBLE RIDERS / SWIMMERS actively enjoying open-air rides, water parks & benches!
-        if (!b.broken && b.occupants.length > 0 && !isPickedForMove) {
-            this.drawRideRiders(sim, b, footX, drawY, sprite.width, sprite.height);
+        // Render REAL VISIBLE RIDERS (both exact NPC Guests AND Player Avatar!) synchronized to the ride!
+        const isPlayerOnThis = Boolean(walkAvatar?.ridingBuildingId === b.id);
+        if (!b.broken && (b.occupants.length > 0 || isPlayerOnThis) && !isPickedForMove) {
+            this.drawRideRiders(sim, b, footX, drawY, sprite.width, sprite.height, walkAvatar);
+        }
+        // Station Entrance Turnstile Gate & Live Status Signal Light for Rides!
+        if (def.category === 'ride' && !isPickedForMove) {
+            this.drawRideStationGate(sim, b, footX, footBottomY);
         }
         if (b.id === selectedBuildingId) {
             ctx.strokeStyle = '#ffe169';
             ctx.lineWidth = 2;
             ctx.strokeRect(footX + 1, b.y * TILE_SIZE + 1, b.width * TILE_SIZE - 2, b.height * TILE_SIZE - 2);
         }
-        const def = CATALOG[b.type];
         // Upgrade Level Star Pips (Lv.2 / Lv.3)
         if (b.level > 1 && !b.broken) {
             const stars = '★'.repeat(b.level);
@@ -656,109 +694,310 @@ export class ParkRenderer {
             ctx.fillText('!', cx, cy + 3);
         }
     }
-    drawRideRiders(sim, b, footX, drawY, sprW, sprH) {
-        const def = CATALOG[b.type];
-        // Skip enclosed indoor buildings (except carousel/thai_sala/beach_umbrella where riders are visible)
-        if (def.indoor && b.type !== 'carousel' && b.type !== 'thai_sala' && b.type !== 'bumper_cars') {
-            return;
-        }
+    drawRideStationGate(sim, b, footX, footBottomY) {
         const ctx = this.ctx;
-        const t = sim.simTime + b.animOffset;
+        // Find queue entry tile or adjacent path tile to place the turnstile booth
+        const qInfo = sim.rideQueues.get(b.id);
+        const gateTile = qInfo?.queueTiles[0] ?? sim.grid.getAdjacentPathTiles(b)[0];
+        let gx = footX + Math.round((b.width * TILE_SIZE) / 2);
+        let gy = footBottomY - 4;
+        if (gateTile) {
+            gx = Math.max(footX + 7, Math.min(footX + b.width * TILE_SIZE - 7, gateTile.x * TILE_SIZE + 16));
+            gy = Math.max(b.y * TILE_SIZE + 8, Math.min(footBottomY - 3, gateTile.y * TILE_SIZE + 16));
+        }
+        // Mini control console & turnstile pillars
+        ctx.fillStyle = '#191624';
+        ctx.fillRect(gx - 7, gy - 8, 14, 9);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(gx - 6, gy - 7, 12, 7);
+        // Turnstile bar (open when boarding, closed bar when running!)
+        ctx.fillStyle = b.ridePhase === 'boarding' && !b.broken ? '#86efac' : '#cbd5e1';
+        if (b.ridePhase === 'boarding' && !b.broken) {
+            ctx.fillRect(gx - 5, gy - 4, 2, 3);
+            ctx.fillRect(gx + 3, gy - 4, 2, 3);
+        }
+        else {
+            ctx.fillRect(gx - 5, gy - 4, 10, 2);
+        }
+        // Status Signal Lamp: Red (broken), Green (boarding), Yellow (launching/braking), Cyan/Gold (running!)
+        let lampCol = '#22c55e';
+        if (b.broken) {
+            lampCol = Math.floor(sim.simTime * 5) % 2 === 0 ? '#ef4444' : '#7f1d1d';
+        }
+        else if (b.boostTimer > 0) {
+            lampCol = Math.floor(sim.simTime * 10) % 2 === 0 ? '#fde047' : '#38bdf8';
+        }
+        else if (b.ridePhase === 'running') {
+            lampCol = '#38bdf8';
+        }
+        else if (b.ridePhase === 'launching' || b.ridePhase === 'braking') {
+            lampCol = '#facc15';
+        }
+        ctx.fillStyle = lampCol;
+        ctx.fillRect(gx - 2, gy - 6, 4, 2);
+    }
+    /**
+     * Computes the exact world pixel position & thrill telemetry for a rider/vehicle slot on ANY ride!
+     * Shared between live passenger rendering AND Ride Cam camera tracking!
+     */
+    getRideVehiclePoint(b, slotIndex = 0, totalSlots = 1) {
+        const sprite = this.atlas.getBuildingFrame(b.type, b.rideAnimTime, b.rotation);
+        const sprW = sprite.width;
+        const sprH = sprite.height;
+        const footX = b.x * TILE_SIZE;
+        const drawY = (b.y + b.height) * TILE_SIZE - sprH;
         const cx = footX + sprW / 2;
         const cy = drawY + sprH * 0.56;
-        const drawMiniRider = (rx, ry, g, armsUp, inWater) => {
+        const t = b.rideAnimTime;
+        const tp = b.type;
+        const moving = b.rideSpeed > 0.08;
+        // 1. Boomerang Shuttle Coaster (forward & reverse between twin spikes!)
+        if (tp === 'boomerang_coaster') {
+            const cyc = ((t * 0.85) % 2 + 2) % 2;
+            const forward = cyc < 1;
+            const p = forward ? cyc : 2 - cyc;
+            const spanX = sprW * 0.42;
+            const rx = cx + (p * 2 - 1) * spanX - slotIndex * (forward ? 7 : -7);
+            const spikeLift = Math.pow(Math.abs(p * 2 - 1), 1.7) * (sprH * 0.42);
+            const midLoop = p > 0.25 && p < 0.75 ? Math.sin(((p - 0.25) / 0.5) * Math.PI * 2) * 14 : 0;
+            const ry = drawY + sprH - 22 - spikeLift - midLoop;
+            const thrill = moving ? Math.min(1, (1 - Math.abs(p * 2 - 1)) * 1.15) : 0;
+            return {
+                x: rx,
+                y: ry,
+                armsUp: moving && thrill > 0.45,
+                inWater: false,
+                thrill,
+                phaseNote: !moving ? 'จอดรับผู้โดยสารที่สถานี' : forward ? 'พุ่งทะยานตีลังกาไปข้างหน้า!' : 'พุ่งถอยหลังกลับแบบบูมเมอแรง!',
+            };
+        }
+        // 2. All Coasters, Trains, Monorails, Skyways & Log Flumes
+        if (tp.includes('coaster') ||
+            tp === 'shinkansen' ||
+            tp === 'looping_star' ||
+            tp === 'timber_wolf' ||
+            tp === 'inverted_raptor' ||
+            tp === 'mine_train' ||
+            tp === 'monorail_express' ||
+            tp === 'gondola_skyway' ||
+            tp === 'alps_toboggan' ||
+            tp === 'wild_west_train' ||
+            tp === 'aqua_loop') {
+            const spd = tp === 'shinkansen' || tp === 'hyperion_coaster' || tp === 'mega_coaster' ? 2.5 : 2.05;
+            const a = t * spd - slotIndex * 0.24;
+            const rx = cx + Math.cos(a) * (sprW * 0.37);
+            const hill = Math.sin(a) < 0 ? Math.abs(Math.sin(a * 2)) * (sprH * 0.18) : 0;
+            const ry = cy + Math.sin(a) * (sprH * 0.21) - hill;
+            const dropping = Math.cos(a) > 0.15;
+            const thrill = moving ? (dropping ? 0.92 : 0.45) : 0;
+            return {
+                x: rx,
+                y: ry,
+                armsUp: moving && dropping,
+                inWater: tp === 'aqua_coaster' || tp === 'aqua_loop',
+                thrill,
+                phaseNote: !moving ? 'จอดเทียบชานชาลา' : dropping ? 'ทิ้งดิ่งความเร็วสูง!' : 'กำลังไต่รางขึ้นยอดเนิน',
+            };
+        }
+        // 3. Ferris Wheels (12-cabin panoramic rim!)
+        if (tp === 'ferris' || tp === 'neon_wheel') {
+            const rad = Math.min(sprW, sprH) * 0.33;
+            const hubY = drawY + 50;
+            const a = t * 0.65 + (slotIndex / Math.max(1, totalSlots)) * Math.PI * 2 - Math.PI / 2;
+            const rx = cx + Math.cos(a) * rad;
+            const ry = hubY + Math.sin(a) * rad + 7;
+            const atTop = Math.sin(a) < -0.5;
+            return {
+                x: rx,
+                y: ry,
+                armsUp: atTop && moving,
+                inWater: false,
+                thrill: moving ? 0.35 : 0,
+                phaseNote: !moving ? 'รับผู้โดยสารขึ้นกระเช้า' : atTop ? 'ชมวิวสูงสุด 360° เหนือสวนสนุก!' : 'กระเช้ากำลังหมุนชมวิว',
+            };
+        }
+        // 4. Drop Towers, Eiffel Tower & Space Shuttle Launchers
+        if (tp === 'drop_tower' ||
+            tp === 'sky_diver' ||
+            tp === 'kaiju_drop' ||
+            tp === 'eiffel_gyro' ||
+            tp === 'obelisk_drop' ||
+            tp === 'space_shuttle' ||
+            tp === 'eiffel_view') {
+            const p = ((t * 0.55) % 1 + 1) % 1;
+            const travel = sprH * 0.55;
+            let lift = 0;
+            let plunging = false;
+            if (p < 0.62) {
+                lift = (p / 0.62) * travel;
+            }
+            else if (p < 0.75) {
+                lift = travel; // suspenseful hold at summit!
+            }
+            else {
+                plunging = true;
+                lift = (1 - (p - 0.75) / 0.25) * travel;
+            }
+            const spread = (slotIndex - (totalSlots - 1) / 2) * 7;
+            return {
+                x: cx + spread,
+                y: drawY + sprH - 26 - lift,
+                armsUp: moving && (plunging || p >= 0.62),
+                inWater: false,
+                thrill: !moving ? 0 : plunging ? 1.0 : 0.4,
+                phaseNote: !moving ? 'ล็อกสายรัดนิรภัย' : plunging ? 'ทิ้งดิ่งพสุธา Freefall!' : p >= 0.62 ? 'ค้างบนยอดหอคอย เตรียมดิ่ง!' : 'กำลังยกตัวขึ้นสู่ยอดหอคอย',
+            };
+        }
+        // 5. Pendulum Pirate Ships, Viking Longships & Flying Carpets
+        if (tp === 'pirate_ship' || tp === 'flying_dutchman' || tp === 'viking_longship' || tp === 'magic_carpet') {
+            const swing = moving ? Math.sin(t * 2.6) * 0.58 : 0;
+            const armLen = 28;
+            const spread = (slotIndex - (totalSlots - 1) / 2) * 6;
+            const thrill = moving ? Math.abs(Math.cos(t * 2.6)) * 0.85 : 0;
+            return {
+                x: cx + Math.sin(swing) * armLen + spread,
+                y: drawY + 20 + Math.cos(swing) * armLen,
+                armsUp: moving && Math.abs(swing) > 0.28,
+                inWater: false,
+                thrill,
+                phaseNote: !moving ? 'เทียบท่าเรือรอออกตัว' : 'เหวี่ยงสูงท้าแรงโน้มถ่วง!',
+            };
+        }
+        // 6. Water Slides & Tsunami Funnel
+        if (tp === 'water_slide' || tp === 'tsunami_bowl' || tp === 'penguin_slide' || tp === 'surfing_sim') {
+            const p = (((t * 0.75 + slotIndex * 0.28) % 1) + 1) % 1;
+            const rx = cx - sprW * 0.26 + p * sprW * 0.52 + Math.sin(p * Math.PI * 3) * 9;
+            const ry = drawY + 22 + p * (sprH - 40);
+            return {
+                x: rx,
+                y: ry,
+                armsUp: moving,
+                inWater: p > 0.72 || tp === 'surfing_sim',
+                thrill: moving ? 0.78 : 0,
+                phaseNote: !moving ? 'เตรียมตัวบนยอดสไลเดอร์' : p > 0.78 ? 'ตู้มม! พุ่งลงสระสแปลช!' : 'กำลังสไลด์โค้งเกลียวความเร็วสูง!',
+            };
+        }
+        // 7. Pools, Lazy Rivers, Rapids & Canal Boats
+        if (tp === 'wave_pool' ||
+            tp === 'lazy_river' ||
+            tp === 'onsen_spa' ||
+            tp === 'lazy_lagoon' ||
+            tp === 'pharaoh_rapid' ||
+            tp === 'longtail_boat' ||
+            tp === 'venice_gondola' ||
+            tp === 'lantern_boat' ||
+            tp === 'floating_market_ride' ||
+            tp === 'nile_cruise' ||
+            tp === 'coral_sub' ||
+            tp === 'pirate_splash') {
+            const a = t * 1.45 + (slotIndex / Math.max(1, totalSlots)) * Math.PI * 2;
+            const rx = cx + Math.cos(a) * (sprW * 0.27);
+            const ry = drawY + sprH * 0.62 + Math.sin(a) * (sprH * 0.16);
+            const swim = tp === 'wave_pool' || tp === 'lazy_river' || tp === 'onsen_spa' || tp === 'lazy_lagoon' || tp === 'pharaoh_rapid';
+            return {
+                x: rx,
+                y: ry,
+                armsUp: tp === 'pharaoh_rapid' && moving,
+                inWater: swim,
+                thrill: moving ? (tp === 'pharaoh_rapid' ? 0.72 : 0.35) : 0,
+                phaseNote: !moving ? 'จอดเทียบท่าน้ำ' : swim ? 'ลอยคอโต้คลื่นเย็นฉ่ำ!' : 'กำลังล่องเรือชมบรรยากาศริมน้ำ',
+            };
+        }
+        // 8. Rodeo Bull
+        if (tp === 'rodeo_bull') {
+            const rock = moving ? Math.sin(t * 9.5) * 3.5 : 0;
+            return {
+                x: cx + (moving ? Math.cos(t * 7) * 2 : 0),
+                y: drawY + 34 + rock,
+                armsUp: moving,
+                inWater: false,
+                thrill: moving ? 0.75 : 0,
+                phaseNote: !moving ? 'ปีนขึ้นอานวัวกระทิง' : 'พยศสุดเหวี่ยง เกาะให้แน่น!',
+            };
+        }
+        // 9. Benches & Pavilions
+        if (tp === 'bench' || tp === 'beach_umbrella' || tp === 'thai_sala') {
+            return {
+                x: cx + (slotIndex - (totalSlots - 1) / 2) * 9,
+                y: drawY + sprH - 10,
+                armsUp: false,
+                inWater: false,
+                thrill: 0,
+                phaseNote: 'นั่งพักผ่อนสบายๆ',
+            };
+        }
+        // 10. Carousels, Spinners, Bumper Cars, Go-Karts, Balloon & Show Arenas
+        const a = t * 2.1 + (slotIndex / Math.max(1, totalSlots)) * Math.PI * 2;
+        const lift = tp === 'balloon' ? Math.sin(t * 1.1) * 8 : 0;
+        return {
+            x: cx + Math.cos(a) * (sprW * 0.27),
+            y: cy + Math.sin(a) * (sprH * 0.17) - lift,
+            armsUp: moving && (tp === 'swing_carousel' || tp === 'sakura_swing' || tp === 'space_rocket' || tp === 'ufo_spinner'),
+            inWater: false,
+            thrill: moving ? 0.55 : 0,
+            phaseNote: !moving ? 'รอสัญญาณเริ่มรอบ' : 'กำลังหมุนสนุกสุดเหวี่ยง!',
+        };
+    }
+    drawRideRiders(sim, b, _footX, _drawY, _sprW, _sprH, walkAvatar) {
+        const ctx = this.ctx;
+        const isPlayerOnThis = Boolean(walkAvatar?.ridingBuildingId === b.id);
+        const drawMiniRider = (rx, ry, shirt, skin, hair, armsUp, inWater, isPlayer = false) => {
             const ix = Math.round(rx);
             const iy = Math.round(ry);
             if (inWater) {
-                // Colorful swim ring + animated water splash!
                 ctx.fillStyle = '#191624';
                 ctx.fillRect(ix - 5, iy - 2, 10, 5);
-                ctx.fillStyle = g.shirtColor;
+                ctx.fillStyle = shirt;
                 ctx.fillRect(ix - 4, iy - 1, 8, 3);
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(ix - 6, iy + 1, 2, 1);
                 ctx.fillRect(ix + 5, iy + 1, 2, 1);
             }
             else {
-                // Torso
                 ctx.fillStyle = '#191624';
                 ctx.fillRect(ix - 3, iy - 5, 6, 5);
-                ctx.fillStyle = g.shirtColor;
+                ctx.fillStyle = shirt;
                 ctx.fillRect(ix - 2, iy - 4, 4, 3);
             }
-            // Head & Hair
+            // Head & Hair / Player Red Explorer Cap
             ctx.fillStyle = '#191624';
             ctx.fillRect(ix - 3, iy - 10, 6, 6);
-            ctx.fillStyle = g.skinColor;
+            ctx.fillStyle = skin;
             ctx.fillRect(ix - 2, iy - 9, 4, 4);
-            ctx.fillStyle = g.hairColor;
-            ctx.fillRect(ix - 2, iy - 10, 4, 2);
-            // Raised excited hands!
+            ctx.fillStyle = isPlayer ? '#e03b48' : hair;
+            ctx.fillRect(ix - 3, iy - 11, 6, 2);
             if (armsUp) {
-                ctx.fillStyle = g.skinColor;
-                ctx.fillRect(ix - 4, iy - 9, 1, 4);
-                ctx.fillRect(ix + 3, iy - 9, 1, 4);
+                ctx.fillStyle = skin;
+                ctx.fillRect(ix - 4, iy - 10, 1, 5);
+                ctx.fillRect(ix + 3, iy - 10, 1, 5);
+            }
+            if (isPlayer) {
+                // Golden scarf + floating "YOU" diamond above your seat on the ride!
+                ctx.fillStyle = '#ffe169';
+                ctx.fillRect(ix - 2, iy - 5, 4, 1);
+                const bob = Math.round(Math.sin(sim.simTime * 7) * 1.5);
+                ctx.fillStyle = '#191624';
+                ctx.fillRect(ix - 4, iy - 18 + bob, 8, 5);
+                ctx.fillStyle = '#ffe169';
+                ctx.fillRect(ix - 3, iy - 17 + bob, 6, 3);
             }
         };
-        const maxVisible = Math.min(6, b.occupants.length);
-        for (let i = 0; i < maxVisible; i++) {
+        const guestCount = Math.min(6, b.occupants.length);
+        const totalSlots = guestCount + (isPlayerOnThis ? 1 : 0);
+        // Draw Player Avatar in lead seat 0 when riding in Ride Cam!
+        if (isPlayerOnThis) {
+            const pt = this.getRideVehiclePoint(b, 0, Math.max(1, totalSlots));
+            const playerHandsUp = pt.armsUp || (walkAvatar?.handsUpTimer ?? 0) > 0;
+            drawMiniRider(pt.x, pt.y, '#2e75d4', '#ffd9b8', '#e03b48', playerHandsUp, pt.inWater, true);
+        }
+        // Draw all real NPC Guests in their actual shirt/skin/hair colors!
+        for (let i = 0; i < guestCount; i++) {
             const g = sim.guests.find((x) => x.id === b.occupants[i]);
             if (!g)
                 continue;
-            if (b.type === 'wave_pool' || b.type === 'onsen_spa') {
-                // Swimmers bobbing & paddling inside the pool!
-                const angle = (i / Math.max(1, maxVisible)) * Math.PI * 2 + t * 0.7;
-                const rx = cx + Math.cos(angle) * (sprW * 0.24);
-                const ry = drawY + sprH * 0.58 + Math.sin(angle * 1.4) * (sprH * 0.14);
-                drawMiniRider(rx, ry, g, false, true);
-            }
-            else if (b.type === 'lazy_river' || b.type === 'water_slide') {
-                const a = t * 1.6 + i * 1.4;
-                const rx = cx + Math.cos(a) * (sprW * 0.3);
-                const ry = drawY + sprH * 0.68 + Math.sin(a) * (sprH * 0.14);
-                drawMiniRider(rx, ry, g, b.type === 'water_slide', true);
-            }
-            else if (b.type === 'coaster' ||
-                b.type === 'dragon_coaster' ||
-                b.type === 'mega_coaster' ||
-                b.type === 'shinkansen' ||
-                b.type === 'aqua_coaster' ||
-                b.type === 'pyramid_coaster') {
-                // Riders zooming along coaster curve with hands raised!
-                const speed = b.type === 'shinkansen' || b.type === 'mega_coaster' ? 3.2 : 2.6;
-                const a = t * speed - i * 0.32;
-                const rx = cx + Math.cos(a) * (sprW * 0.35);
-                const ry = cy + Math.sin(a) * (sprH * 0.22);
-                drawMiniRider(rx, ry, g, true, false);
-            }
-            else if (b.type === 'rodeo_bull') {
-                // Rider perched right on the bucking bull's red saddle!
-                const rock = Math.sin(t * 10) * 2.5;
-                drawMiniRider(cx, drawY + 34 + rock, g, true, false);
-            }
-            else if (b.type === 'pirate_ship') {
-                // Swinging riders inside pirate ship hull!
-                const swing = Math.sin(t * 2.8) * 0.55;
-                const px0 = cx + Math.sin(swing) * 28 + (i - (maxVisible - 1) / 2) * 7;
-                const py0 = drawY + 18 + Math.cos(swing) * 28;
-                drawMiniRider(px0, py0, g, true, false);
-            }
-            else if (b.type === 'drop_tower') {
-                const dropPhase = (t * 0.9) % 1;
-                const gy = dropPhase < 0.7 ? drawY + sprH - 28 - dropPhase * 68 : drawY + sprH - 28;
-                drawMiniRider(cx + (i - (maxVisible - 1) / 2) * 7, gy, g, dropPhase >= 0.65, false);
-            }
-            else if (b.type === 'bench' || b.type === 'beach_umbrella' || b.type === 'thai_sala') {
-                // Guests sitting peacefully resting
-                drawMiniRider(cx + (i - (maxVisible - 1) / 2) * 9, drawY + sprH - 10, g, false, false);
-            }
-            else {
-                // Orbiting rides (carousel, teacups, swing_carousel, ferris, balloon, go_karts, etc.)
-                const a = t * 2.2 + (i / Math.max(1, maxVisible)) * Math.PI * 2;
-                const rx = cx + Math.cos(a) * (sprW * 0.26);
-                const ry = cy + Math.sin(a) * (sprH * 0.18);
-                drawMiniRider(rx, ry, g, b.type === 'swing_carousel' || b.type === 'space_rocket', false);
-            }
+            const slot = i + (isPlayerOnThis ? 1 : 0);
+            const pt = this.getRideVehiclePoint(b, slot, Math.max(1, totalSlots));
+            drawMiniRider(pt.x, pt.y, g.shirtColor, g.skinColor, g.hairColor, pt.armsUp, pt.inWater, false);
         }
     }
     drawGuest(g, isRaining, simTime) {

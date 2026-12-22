@@ -1502,6 +1502,56 @@ body,
   }
 }
 
+/* ---- Ride Cam Interactive Dashboard ---- */
+#ridecam-hud {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 48;
+  pointer-events: auto;
+  max-width: calc(100vw - 16px);
+}
+
+.ridecam-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px !important;
+  min-width: 280px;
+}
+
+.ridecam-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  font-size: 13px;
+}
+
+.ridecam-meters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ridecam-pill {
+  background: rgba(15, 23, 42, 0.07);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-weight: 700;
+}
+
+.ridecam-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
 /* ---- Planet Coaster Walk-in-Park Mode HUD ---- */
 #walk-hud {
   position: fixed;

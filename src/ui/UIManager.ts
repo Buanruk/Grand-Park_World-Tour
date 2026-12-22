@@ -14,6 +14,7 @@ import {
   BuildingInstance,
   Guest,
   ParkStats,
+  RideCamTelemetry,
   SpeedMode,
   ToolMode,
   UserAccount,
@@ -103,6 +104,15 @@ export class UIManager {
   private btnWalkRide = document.getElementById('btn-walk-ride')!;
   private btnWalkExit = document.getElementById('btn-walk-exit')!;
   private elWalkDpad = document.getElementById('walk-dpad')!;
+  private elRideCamHud = document.getElementById('ridecam-hud')!;
+  private elRideCamTitle = document.getElementById('ridecam-title')!;
+  private elRideCamPhase = document.getElementById('ridecam-phase')!;
+  private elRideCamSpeed = document.getElementById('ridecam-speed')!;
+  private elRideCamGForce = document.getElementById('ridecam-gforce')!;
+  private btnRideCamCheer = document.getElementById('btn-ridecam-cheer')!;
+  private btnRideCamSpecial = document.getElementById('btn-ridecam-special')!;
+  private btnRideCamNext = document.getElementById('btn-ridecam-next')!;
+  private btnRideCamExit = document.getElementById('btn-ridecam-exit')!;
   private btnBgm = document.getElementById('btn-bgm')!;
   private btnPhoto = document.getElementById('btn-photo')!;
   private btnAdmin = document.getElementById('btn-admin')!;
@@ -190,6 +200,10 @@ export class UIManager {
 
     this.btnWalkRide.addEventListener('click', () => this.engine.rideNearbyAvatar());
     this.btnWalkExit.addEventListener('click', () => this.engine.toggleWalkMode());
+    this.btnRideCamCheer.addEventListener('click', () => this.engine.triggerRideCamCheer());
+    this.btnRideCamSpecial.addEventListener('click', () => this.engine.triggerRideCamSpecial());
+    this.btnRideCamNext.addEventListener('click', () => this.engine.cycleNextRideCam());
+    this.btnRideCamExit.addEventListener('click', () => this.engine.stopRideCam());
     this.elWalkDpad.querySelectorAll<HTMLButtonElement>('.dpad-btn').forEach((btn) => {
       const dx = Number(btn.dataset.dx ?? '0');
       const dy = Number(btn.dataset.dy ?? '0');
@@ -467,20 +481,41 @@ export class UIManager {
   }
 
   updateWalkUI(active: boolean, nearby: BuildingInstance | null): void {
-    this.btnWalk.classList.toggle('active', active);
-    this.elWalkHud.classList.toggle('hidden', !active);
-    this.elBottomTray.classList.toggle('hidden', active || Boolean(this.engine.visitState));
-    if (active) {
+    const riding = Boolean(this.engine.walkAvatar.ridingBuildingId);
+    this.btnWalk.classList.toggle('active', active || riding);
+    this.elWalkHud.classList.toggle('hidden', !active || riding);
+    this.elBottomTray.classList.toggle('hidden', active || riding || Boolean(this.engine.visitState));
+    if (active && !riding) {
       this.openDrawer('none');
       if (nearby) {
         const def = CATALOG[nearby.type];
         this.elWalkNearbyLabel.textContent = `📍 อยู่ใกล้: ${def.name} (${def.category === 'ride' ? 'เครื่องเล่น' : 'ร้านค้า'})`;
         this.btnWalkRide.classList.remove('hidden');
-        this.btnWalkRide.textContent = def.category === 'ride' ? '🎢 ขึ้นเล่นใกล้ๆ' : '🛍️ ชมร้านใกล้ๆ';
+        this.btnWalkRide.textContent = def.category === 'ride' ? '🎢 ขึ้นนั่งเล่น!' : '🍧 แวะชิมร้านนี้';
       } else {
-        this.elWalkNearbyLabel.textContent = '🚶 เดินเล่นในสวนสนุก — ใช้ WASD / ลูกศร หรือจอยซ้ายล่าง';
+        this.elWalkNearbyLabel.textContent = '🚶 เดินเล่นในสวนสนุก — เดินไปใกล้เครื่องเล่นเพื่อกดขึ้นนั่งจริง!';
         this.btnWalkRide.classList.add('hidden');
       }
+    }
+  }
+
+  updateRideCamUI(t: RideCamTelemetry): void {
+    this.elRideCamHud.classList.toggle('hidden', !t.active || !t.building);
+    if (t.active && t.building) {
+      const def = CATALOG[t.building.type];
+      this.elWalkHud.classList.add('hidden');
+      this.elBottomTray.classList.add('hidden');
+      this.elInfoCard.classList.add('hidden');
+      this.elRideCamTitle.textContent = `🎢 ${def.name}`;
+      this.elRideCamPhase.textContent = t.phaseLabel;
+      this.elRideCamSpeed.textContent = String(t.speedKmh);
+      this.elRideCamGForce.textContent = t.gForce.toFixed(1);
+      this.btnRideCamSpecial.textContent = t.actionLabel;
+      this.btnRideCamCheer.classList.toggle('active', t.handsUp);
+    } else {
+      const walkOn = this.engine.walkAvatar.active;
+      this.elWalkHud.classList.toggle('hidden', !walkOn);
+      this.elBottomTray.classList.toggle('hidden', walkOn || Boolean(this.engine.visitState));
     }
   }
 
@@ -1285,6 +1320,17 @@ export class UIManager {
           : `<span class="badge badge-warn">ยังไม่ติดทางเดิน!</span>`
       );
     }
+    if (def.category === 'ride' && !b.broken) {
+      const phaseBadge =
+        b.ridePhase === 'boarding'
+          ? `<span class="badge badge-ok">🟢 จอดรับผู้โดยสาร</span>`
+          : b.ridePhase === 'launching'
+            ? `<span class="badge badge-gold">🟡 กำลังออกตัว</span>`
+            : b.ridePhase === 'running'
+              ? `<span class="badge badge-sky">🔥 กำลังเดินเครื่อง (${Math.round(b.rideSpeed * 65)} กม./ชม.)</span>`
+              : `<span class="badge badge-gold">🟠 ชะลอเข้าสถานี</span>`;
+      badges.push(phaseBadge);
+    }
     if (def.indoor) badges.push(`<span class="badge badge-sky">☔ ในร่ม</span>`);
     if (synergy) badges.push(`<span class="badge badge-gold">✨ โบนัสโซน${themeMeta.label} +20%</span>`);
     if (b.broken) badges.push(`<span class="badge badge-danger">🔧 เสีย! หยุดให้บริการ</span>`);
@@ -1292,6 +1338,9 @@ export class UIManager {
     const rows: string[] = [
       `<p class="info-desc">${def.description}</p>`,
       badges.length ? `<div class="info-badge-row">${badges.join(' ')}</div>` : '',
+      def.category === 'ride' && !b.broken
+        ? `<button id="info-btn-ridecam" class="pixel-btn good-btn" style="width:100%;margin-bottom:6px;padding:6px 10px">🎢 นั่งเล่นเครื่องนี้ (Ride Cam)</button>`
+        : '',
     ];
 
     // Ride Condition, Upgrade Lv.1-3 & Repair section
@@ -1380,6 +1429,7 @@ export class UIManager {
 
     document.getElementById('price-minus')?.addEventListener('click', () => this.engine.adjustBuildingPrice(b.id, -5));
     document.getElementById('price-plus')?.addEventListener('click', () => this.engine.adjustBuildingPrice(b.id, 5));
+    document.getElementById('info-btn-ridecam')?.addEventListener('click', () => this.engine.startRideCam(b.id, false));
     document.getElementById('info-btn-upgrade')?.addEventListener('click', () => this.engine.upgradeBuilding(b.id));
     document.getElementById('info-btn-repair')?.addEventListener('click', () => this.engine.emergencyRepair(b.id));
     document.getElementById('info-btn-rotate')?.addEventListener('click', () => this.engine.rotatePlacedBuilding(b.id));

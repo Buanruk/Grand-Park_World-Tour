@@ -1380,20 +1380,34 @@ export class ParkSimulation {
   }
 
   private updateRidesAndQueues(dt: number): void {
+    const wearTech = this.unlockedTechs.has('titanium_bolts') ? 0.65 : 1;
+    const speedTech = this.unlockedTechs.has('turbo_tracks') ? 1.2 : 1;
+
     for (const b of this.grid.buildings.values()) {
       const def = CATALOG[b.type];
       if (def.category !== 'ride') continue;
 
-      if (!b.broken) {
-        const durabilityFactor = 1 - (b.level - 1) * 0.25;
-        const wearRate = (b.occupants.length > 0 ? 0.68 : 0.1) * durabilityFactor;
-        b.condition = Math.max(0, b.condition - wearRate * dt);
-        if (b.condition <= 0) {
-          this.triggerRideBreakdown(b);
-          continue;
-        }
+      if (b.broken) {
+        b.ridePhase = 'boarding';
+        b.rideSpeed = 0;
+        b.boostTimer = 0;
+        continue;
       }
 
+      const activeNow = b.occupants.length > 0 || b.playerRiding;
+      const durabilityFactor = (1 - (b.level - 1) * 0.25) * wearTech;
+      const wearRate = (activeNow ? 0.68 : 0.04) * durabilityFactor;
+      b.condition = Math.max(0, b.condition - wearRate * dt);
+      if (b.condition <= 0) {
+        this.triggerRideBreakdown(b);
+        continue;
+      }
+
+      if (b.boostTimer > 0) {
+        b.boostTimer = Math.max(0, b.boostTimer - dt);
+      }
+
+      // Clean stale queue entries
       for (let i = b.queueGuestIds.length - 1; i >= 0; i--) {
         const gid = b.queueGuestIds[i];
         const g = this.guests.find((x) => x.id === gid);
@@ -1402,23 +1416,98 @@ export class ParkSimulation {
         }
       }
 
-      if (!b.broken && b.queueGuestIds.length > 0 && b.occupants.length < this.getEffectiveCapacity(b)) {
+      // Only board new guests from queue while parked in 'boarding' phase!
+      const effCap = this.getEffectiveCapacity(b);
+      if (b.ridePhase === 'boarding' && b.queueGuestIds.length > 0 && b.occupants.length < effCap) {
         const info = this.rideQueues.get(b.id);
         const frontTile = info?.queueTiles[0];
         const frontGuest = this.guests.find((x) => x.id === b.queueGuestIds[0]);
         if (frontGuest && frontTile) {
           const distToFront = Math.hypot(frontTile.x + 0.5 - frontGuest.x, frontTile.y + 0.5 - frontGuest.y);
-          if (distToFront < 0.45) {
+          if (distToFront < 0.55) {
             b.queueGuestIds.shift();
+            if (b.occupants.length === 0) {
+              b.boardingTimer = 1.25; // wait briefly so multiple queued guests board the train together!
+            }
             b.occupants.push(frontGuest.id);
             frontGuest.state = 'using_building';
-            frontGuest.useTimer = def.duration;
+            frontGuest.useTimer = def.duration / speedTech;
             frontGuest.queueWaitTime = 0;
             frontGuest.path = [];
             frontGuest.pathIndex = 0;
           }
         }
       }
+
+      // Real Ride Lifecycle State Machine: boarding -> launching -> running -> braking -> boarding!
+      let maxRemaining = b.playerRiding ? 4.0 : 0;
+      for (const gid of b.occupants) {
+        const og = this.guests.find((x) => x.id === gid);
+        if (og && og.useTimer > maxRemaining) maxRemaining = og.useTimer;
+      }
+
+      if (!activeNow) {
+        // Coast smoothly to a stop at the station!
+        b.ridePhase = 'boarding';
+        b.boardingTimer = 0;
+        b.rideSpeed = Math.max(0, b.rideSpeed - dt * 2.4);
+      } else if (b.ridePhase === 'boarding') {
+        // Keep seated guests' useTimer paused until the train dispatches!
+        for (const gid of b.occupants) {
+          const og = this.guests.find((x) => x.id === gid);
+          if (og) og.useTimer = def.duration / speedTech;
+        }
+        b.boardingTimer -= dt;
+        const fullOrReady =
+          b.playerRiding ||
+          b.occupants.length >= effCap ||
+          (b.queueGuestIds.length === 0 && b.boardingTimer <= 0.4) ||
+          b.boardingTimer <= 0;
+        if (fullOrReady) {
+          b.ridePhase = 'launching';
+        }
+        b.rideSpeed = Math.max(0, b.rideSpeed - dt * 2.5);
+      } else if (b.ridePhase === 'launching') {
+        const targetSpd = 1.05 * speedTech + (b.boostTimer > 0 ? 0.65 : 0);
+        b.rideSpeed = Math.min(targetSpd, b.rideSpeed + dt * 1.45);
+        if (b.rideSpeed >= 0.95) {
+          b.ridePhase = 'running';
+        }
+      } else if (b.ridePhase === 'running') {
+        const targetSpd = 1.28 * speedTech + (b.boostTimer > 0 ? 0.72 : 0);
+        b.rideSpeed += (targetSpd - b.rideSpeed) * Math.min(1, dt * 3.5);
+
+        // Occasional peak-thrill water splash or coaster spark particles!
+        if (Math.random() < dt * (b.boostTimer > 0 ? 7.5 : 2.2)) {
+          const isWater = def.theme === 'water' || b.type.includes('boat') || b.type.includes('rapid') || b.type.includes('gondola');
+          this.fireworks.push({
+            x: b.x + b.width * (0.25 + Math.random() * 0.5),
+            y: b.y + b.height * (0.25 + Math.random() * 0.45),
+            vx: (Math.random() - 0.5) * 1.9,
+            vy: -1.3 - Math.random() * 1.1,
+            color: isWater ? '#a3f7ff' : '#ffe169',
+            life: 0,
+            maxLife: 0.55,
+            size: isWater ? 3 : 2,
+          });
+        }
+
+        if (!b.playerRiding && maxRemaining <= 1.35) {
+          b.ridePhase = 'braking';
+        }
+      } else if (b.ridePhase === 'braking') {
+        if (b.playerRiding) {
+          b.ridePhase = 'running';
+        } else {
+          b.rideSpeed = Math.max(0.15, b.rideSpeed - dt * 1.15);
+          if (b.occupants.length === 0) {
+            b.ridePhase = 'boarding';
+            b.rideSpeed = 0;
+          }
+        }
+      }
+
+      b.rideAnimTime += dt * b.rideSpeed;
     }
   }
 
@@ -1674,7 +1763,13 @@ export class ParkSimulation {
             g.pathIndex = 0;
             return false;
           }
-        } else if (b.occupants.length < this.getEffectiveCapacity(b)) {
+        } else if (
+          (def.category !== 'ride' || b.ridePhase === 'boarding') &&
+          b.occupants.length < this.getEffectiveCapacity(b)
+        ) {
+          if (def.category === 'ride' && b.occupants.length === 0) {
+            b.boardingTimer = 1.0;
+          }
           b.occupants.push(g.id);
           g.state = 'using_building';
           g.useTimer = def.duration;

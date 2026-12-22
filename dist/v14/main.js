@@ -16,6 +16,7 @@ const engine = new GameEngine(canvas, {
     onAuthChange: (user) => ui?.updateAuthUI(user),
     onVisitChange: (visit) => ui?.updateVisitUI(visit),
     onWalkChange: (active, nearby) => ui?.updateWalkUI(active, nearby),
+    onRideCamChange: (telemetry) => ui?.updateRideCamUI(telemetry),
     onToast: (message, kind) => ui?.showToast(message, kind),
 });
 ui = new UIManager(engine);
