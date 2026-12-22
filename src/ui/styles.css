@@ -1868,3 +1868,169 @@ body,
   background: rgba(255, 255, 255, 0.85) !important;
   backdrop-filter: blur(8px);
 }
+
+/* =========================================================================
+   ULTRA-COMPACT MOBILE HUD (@media max-width: 768px)
+   Maximizes playable park screen area on phones (portrait & landscape)!
+   ========================================================================= */
+@media (max-width: 768px) {
+  #top-hud {
+    top: calc(4px + var(--safe-top)) !important;
+    left: calc(4px + var(--safe-left)) !important;
+    right: calc(4px + var(--safe-right)) !important;
+    padding: 3px 6px !important;
+    gap: 4px !important;
+    border-radius: 14px !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  #top-hud::-webkit-scrollbar {
+    display: none;
+  }
+  .hud-left,
+  .hud-right {
+    flex-wrap: nowrap !important;
+    gap: 3px !important;
+    flex-shrink: 0 !important;
+  }
+  .hud-brand {
+    display: none !important;
+  }
+  .stat-pill,
+  .clock-pill {
+    padding: 2px 6px !important;
+    font-size: 10.5px !important;
+    gap: 2px !important;
+    min-width: auto !important;
+  }
+  .clock-pill {
+    padding: 2px 6px !important;
+  }
+  .upkeep-bar-wrap {
+    height: 3px !important;
+  }
+  .btn-label {
+    display: none !important;
+  }
+  .pixel-btn.sm-btn,
+  .pixel-btn.icon-btn {
+    padding: 3px 6px !important;
+    font-size: 12px !important;
+    min-width: 26px !important;
+    height: 26px !important;
+  }
+  .mini-badge {
+    font-size: 8px !important;
+    padding: 0 3px !important;
+  }
+
+  /* Slim Bottom Build Dock on Phone */
+  #bottom-tray {
+    left: calc(4px + var(--safe-left)) !important;
+    right: calc(4px + var(--safe-right)) !important;
+    bottom: calc(4px + var(--safe-bottom)) !important;
+    padding: 4px 6px 5px !important;
+    border-radius: 14px !important;
+  }
+  .tray-tabs {
+    gap: 3px !important;
+    margin-bottom: 3px !important;
+    overflow-x: auto !important;
+    flex-wrap: nowrap !important;
+    scrollbar-width: none;
+  }
+  .tray-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .category-tabs,
+  .theme-tabs,
+  .tool-buttons {
+    flex-wrap: nowrap !important;
+    gap: 2px !important;
+    flex-shrink: 0 !important;
+  }
+  .pixel-tab,
+  .theme-chip {
+    padding: 2px 6px !important;
+    font-size: 10px !important;
+    white-space: nowrap !important;
+  }
+  .tool-btn {
+    padding: 2px 6px !important;
+    font-size: 10px !important;
+  }
+  .build-items {
+    gap: 4px !important;
+    padding-bottom: 2px !important;
+  }
+  .build-card {
+    min-width: 58px !important;
+    width: 58px !important;
+    padding: 3px !important;
+    border-radius: 10px !important;
+    gap: 1px !important;
+  }
+  .card-thumb-wrap {
+    width: 48px !important;
+    height: 34px !important;
+    border-radius: 7px !important;
+  }
+  .card-name {
+    font-size: 8.5px !important;
+    line-height: 1.05 !important;
+  }
+  .card-price {
+    font-size: 8.5px !important;
+  }
+
+  /* Compact Floating Camera / Rotate Buttons */
+  #thumb-controls {
+    right: calc(6px + var(--safe-right)) !important;
+    bottom: calc(108px + var(--safe-bottom)) !important;
+    gap: 4px !important;
+  }
+  .thumb-btn {
+    width: 32px !important;
+    height: 32px !important;
+    font-size: 13px !important;
+    border-radius: 10px !important;
+  }
+  .rotate-badge {
+    font-size: 7px !important;
+  }
+
+  /* Hide non-essential clutter on small phones */
+  #controls-hint {
+    display: none !important;
+  }
+  #minimap-wrap {
+    display: none !important;
+  }
+
+  /* Slimmer drawers & info card on phone */
+  #info-card,
+  .side-drawer {
+    top: calc(40px + var(--safe-top)) !important;
+    left: calc(6px + var(--safe-left)) !important;
+    right: calc(6px + var(--safe-right)) !important;
+    width: auto !important;
+    max-height: calc(100vh - 150px - var(--safe-top) - var(--safe-bottom)) !important;
+    padding: 8px !important;
+  }
+  .walk-top-banner {
+    top: calc(42px + var(--safe-top)) !important;
+    font-size: 11px !important;
+    padding: 4px 8px !important;
+  }
+  #walk-dpad {
+    bottom: calc(16px + var(--safe-bottom)) !important;
+    left: calc(10px + var(--safe-left)) !important;
+  }
+  .dpad-btn {
+    width: 38px !important;
+    height: 38px !important;
+    font-size: 14px !important;
+  }
+}
