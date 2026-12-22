@@ -43,7 +43,8 @@ export class ParkRenderer {
     ctx.imageSmoothingEnabled = false;
 
     const cityCfg = CITY_MAP[sim.currentCity];
-    ctx.fillStyle = cityCfg.borderOuter;
+    // Deep Stardew Valley Ocean backdrop filling entire viewport!
+    ctx.fillStyle = '#1b5f8f';
     ctx.fillRect(0, 0, cw, ch);
 
     ctx.save();
@@ -56,11 +57,8 @@ export class ParkRenderer {
     const mapW = sim.grid.width * TILE_SIZE;
     const mapH = sim.grid.height * TILE_SIZE;
 
-    // Outer park border (warm Stardew wood fence trim)
-    ctx.fillStyle = cityCfg.borderOuter;
-    ctx.fillRect(-10, -10, mapW + 20, mapH + 20);
-    ctx.fillStyle = '#9c6e44';
-    ctx.fillRect(-5, -5, mapW + 10, mapH + 10);
+    // 0. Stardew Valley-style Living Ocean, Rolling Surf Foam & Golden Sandy Beach Island!
+    this.drawStardewBeachAndOcean(mapW, mapH, sim.simTime, cityCfg.borderOuter);
 
     // 1. Ground grass tiles (Stardew Valley warm checkered meadow per World Tour City!)
     const gTiles = this.atlas.cityGrassTiles.get(sim.currentCity) ?? this.atlas.grassTiles;
@@ -382,6 +380,135 @@ export class ParkRenderer {
     mctx.strokeStyle = '#ffffff';
     mctx.lineWidth = 1.5;
     mctx.strokeRect(vx, vy, viewW, viewH);
+  }
+
+  private drawStardewBeachAndOcean(
+    mapW: number,
+    mapH: number,
+    simTime: number,
+    borderOuter: string
+  ): void {
+    const ctx = this.ctx;
+    const pad = 320;
+    const waveShift = Math.sin(simTime * 1.8) * 3;
+    const foamShift = Math.round(Math.sin(simTime * 2.4) * 3);
+
+    // 1. Layered Deep -> Mid -> Shallow Turquoise Ocean
+    ctx.fillStyle = '#1b5f8f';
+    ctx.fillRect(-pad, -pad, mapW + pad * 2, mapH + pad * 2);
+
+    ctx.fillStyle = '#2379ab';
+    ctx.fillRect(-150, -110, mapW + 300, mapH + 270);
+
+    ctx.fillStyle = '#2fa3cc';
+    ctx.fillRect(-86, -64, mapW + 172, mapH + 166);
+
+    ctx.fillStyle = '#53cae0';
+    ctx.fillRect(-56 + foamShift, -40 + foamShift, mapW + 112 - foamShift * 2, mapH + 112 - foamShift * 2);
+
+    // 2. Animated Sunlit Ocean Sparkles & Pixel Wave Crests (Stardew Valley vibe!)
+    ctx.fillStyle = '#9ef2ff';
+    for (let i = 0; i < 65; i++) {
+      const side = i % 4;
+      let wx = 0;
+      let wy = 0;
+      if (side === 0) {
+        // South ocean waves
+        wx = ((i * 73) % (mapW + 220)) - 110 + Math.round(Math.sin(simTime * 1.3 + i) * 6);
+        wy = mapH + 66 + ((i * 29) % 120);
+      } else if (side === 1) {
+        // West ocean waves
+        wx = -72 - ((i * 31) % 110) + Math.round(Math.cos(simTime * 1.2 + i) * 5);
+        wy = ((i * 59) % (mapH + 120)) - 60;
+      } else if (side === 2) {
+        // East ocean waves
+        wx = mapW + 66 + ((i * 31) % 110) + Math.round(Math.sin(simTime * 1.1 + i) * 5);
+        wy = ((i * 61) % (mapH + 120)) - 60;
+      } else {
+        // North ocean waves
+        wx = ((i * 83) % (mapW + 200)) - 100 + Math.round(waveShift);
+        wy = -52 - ((i * 23) % 70);
+      }
+      ctx.fillRect(wx, wy, 14, 2);
+      ctx.fillStyle = (Math.floor(simTime * 3 + i) % 3 === 0) ? '#ffffff' : '#8ae8ff';
+      ctx.fillRect(wx + 3, wy - 1, 6, 1);
+      ctx.fillStyle = '#9ef2ff';
+    }
+
+    // 3. Animated White Foamy Surf Lapping Against the Golden Sandy Beach!
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    const fx = -46 + foamShift;
+    const fy = -32 + foamShift;
+    const fw = mapW + 92 - foamShift * 2;
+    const fh = mapH + 86 - foamShift * 2;
+    ctx.fillRect(fx, fy, fw, fh);
+
+    // 4. Warm Golden Stardew Sandy Beach Shoreline + Wet Sand Edge!
+    ctx.fillStyle = '#d9b06a'; // wet sand rim
+    ctx.fillRect(-40, -26, mapW + 80, mapH + 72);
+    ctx.fillStyle = '#f2d38a'; // bright sunlit sand
+    ctx.fillRect(-35, -22, mapW + 70, mapH + 62);
+    ctx.fillStyle = '#fae5aa'; // dry inner sand highlight
+    ctx.fillRect(-26, -16, mapW + 52, mapH + 46);
+
+    // Cute Starfish, Seashells, & Smooth Coastal Rocks on the Beach!
+    const beachProps: Array<[number, number, string]> = [
+      [-28, 90, '#ff6b78'], // coral starfish
+      [-24, 340, '#fff5de'], // seashell
+      [-30, 560, '#ff9f43'], // starfish
+      [mapW + 18, 120, '#fff5de'],
+      [mapW + 22, 410, '#ff6b78'],
+      [mapW + 16, 650, '#7d8a96'], // coastal stone
+      [180, mapH + 22, '#ff6b78'],
+      [740, mapH + 24, '#fff5de'],
+      [880, mapH + 18, '#ff9f43'],
+    ];
+    for (const [bx, by, col] of beachProps) {
+      ctx.fillStyle = 'rgba(40, 28, 18, 0.25)';
+      ctx.fillRect(bx, by + 4, 8, 3);
+      ctx.fillStyle = col;
+      ctx.fillRect(bx + 1, by, 6, 5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(bx + 2, by + 1, 2, 1);
+    }
+
+    // 5. Cozy Stardew Wooden Beach Pier Extending South into the Sparkling Sea!
+    const pierX = Math.round(mapW / 2) - 36;
+    const pierY = mapH + 14;
+    ctx.fillStyle = '#4a2e1d';
+    ctx.fillRect(pierX - 2, pierY, 76, 86);
+    ctx.fillStyle = '#a86b3a';
+    ctx.fillRect(pierX, pierY, 72, 82);
+    for (let py = pierY + 4; py < pierY + 80; py += 6) {
+      ctx.fillStyle = '#734424';
+      ctx.fillRect(pierX, py, 72, 1);
+      ctx.fillStyle = '#cf9563';
+      ctx.fillRect(pierX + 2, py + 1, 68, 1);
+    }
+    // Pier wooden bollard posts + warm rope lanterns
+    for (const px0 of [pierX - 1, pierX + 67]) {
+      for (const py0 of [pierY + 8, pierY + 42, pierY + 74]) {
+        ctx.fillStyle = '#5c3419';
+        ctx.fillRect(px0, py0, 6, 10);
+        ctx.fillStyle = '#e6b885';
+        ctx.fillRect(px0 + 1, py0, 4, 2);
+      }
+      // Warm pier lamp post at end
+      ctx.fillStyle = '#ffe169';
+      ctx.fillRect(px0 + 1, pierY + 70, 4, 4);
+    }
+
+    // 6. Soft Grass Bluff & Warm Stardew Timber Fence Border around Park Lawn!
+    ctx.fillStyle = borderOuter;
+    ctx.fillRect(-10, -10, mapW + 20, mapH + 20);
+    ctx.fillStyle = '#9c6e44';
+    ctx.fillRect(-5, -5, mapW + 10, mapH + 10);
+    // Fence post dots every 32px
+    ctx.fillStyle = '#d9a46c';
+    for (let x = -4; x <= mapW + 4; x += 32) {
+      ctx.fillRect(x - 1, -6, 3, 4);
+      ctx.fillRect(x - 1, mapH + 2, 3, 4);
+    }
   }
 
   private drawDayNightAndLights(sim: ParkSimulation, mapW: number, mapH: number): void {

@@ -263,14 +263,56 @@ function buildCoasterVariant(buildings, type, tw, th, pal, seed) {
             // Cozy Stardew-style Boarding Station House
             shadedBox(ctx, cx - 18, h - 24, 36, 14, '#c7a475', '#fff0cc', '#634424');
             shadedBox(ctx, cx - 20, h - 30, 40, 7, pal.main, pal.hi, pal.lo);
-            // Animated Multi-Car Coaster Train!
-            const cars = tw >= 5 ? 6 : 4;
+            // Animated REAL Multi-Car Train / Steam Locomotive / Coaster with Seated Passengers!
+            const isSteam = type === 'mine_train' || type === 'wild_west_train' || type === 'timber_wolf';
+            const isExpress = type === 'monorail_express' || type === 'gondola_skyway';
+            const cars = tw >= 5 ? 6 : 5;
             const head = (f * 4) % total;
+            const riderCols = ['#ff5983', '#ffe169', '#52b788', '#4ef0ff', '#ff9f43'];
             for (let car = cars - 1; car >= 0; car--) {
                 const pt = pts[(head - car + total) % total];
-                const carY = type === 'inverted_raptor' ? pt.y + 4 : pt.y - 6;
-                shadedBox(ctx, pt.x - 5, carY, 10, 7, car === 0 ? pal.accent : car % 2 === 0 ? pal.main : '#ffffff', '#ffffff', '#241830');
-                px(ctx, pt.x - 3, carY + 2, 6, 2, '#1e1930');
+                const nextPt = pts[(head - car + 1 + total) % total];
+                const facingRight = nextPt.x >= pt.x;
+                const carY = type === 'inverted_raptor' ? pt.y + 4 : pt.y - 8;
+                // Visible steel wheels/bogies touching the rails!
+                px(ctx, pt.x - 4, carY + 7, 2, 2, '#191624');
+                px(ctx, pt.x + 2, carY + 7, 2, 2, '#191624');
+                if (car === 0 && isSteam) {
+                    // Real Classic Steam Locomotive with boiler, red cowcatcher, brass headlamp & animated steam puffs!
+                    shadedBox(ctx, pt.x - 6, carY - 1, 13, 8, '#2b2838', '#68627a', '#14121c');
+                    px(ctx, pt.x + (facingRight ? 5 : -8), carY + 4, 3, 3, '#d93848'); // red cowcatcher
+                    px(ctx, pt.x + (facingRight ? -5 : 1), carY - 5, 5, 4, '#c93842'); // cab roof
+                    px(ctx, pt.x + (facingRight ? 3 : -4), carY - 5, 2, 4, '#453e52'); // smokestack
+                    pixelGlow(ctx, pt.x + (facingRight ? 6 : -6), carY + 1, '#ffffff', '#ffe169', 2); // brass headlamp
+                    // Drifting animated white pixel steam clouds!
+                    const drift = facingRight ? -3 : 3;
+                    px(ctx, pt.x + drift, carY - 9 - (f % 2), 4, 3, 'rgba(255,255,255,0.85)');
+                    px(ctx, pt.x + drift * 2, carY - 13 - (f % 3), 5, 3, 'rgba(255,255,255,0.5)');
+                }
+                else if (isExpress) {
+                    // Sleek Aerodynamic Express Train with tinted windows, racing stripe & LED headlight!
+                    shadedBox(ctx, pt.x - 6, carY, 12, 7, '#f2f6fc', '#ffffff', '#8fa2bd');
+                    px(ctx, pt.x - 5, carY + 4, 10, 2, pal.main); // livery stripe
+                    px(ctx, pt.x - 4, carY + 1, 3, 2, '#5ce6ff'); // panoramic windows
+                    px(ctx, pt.x + 1, carY + 1, 3, 2, '#5ce6ff');
+                    if (car === 0)
+                        pixelGlow(ctx, pt.x + (facingRight ? 6 : -6), carY + 3, '#ffffff', '#4ef0ff', 2);
+                }
+                else {
+                    // Detailed Roller Coaster Car with safety bar & happy seated pixel passengers waving hands!
+                    shadedBox(ctx, pt.x - 6, carY, 12, 7, car === 0 ? pal.accent : car % 2 === 0 ? pal.main : '#f5f8fc', '#ffffff', '#241830');
+                    px(ctx, pt.x - 4, carY + 3, 8, 2, '#1e1930'); // cockpit stripe
+                    // Tiny visible passenger heads & waving hands!
+                    const rCol = riderCols[(car + seed) % riderCols.length];
+                    px(ctx, pt.x - 3, carY - 3, 3, 3, rCol);
+                    px(ctx, pt.x - 3, carY - 5, 2, 2, '#ffd9b8');
+                    px(ctx, pt.x + 1, carY - 3, 3, 3, riderCols[(car + seed + 2) % riderCols.length]);
+                    px(ctx, pt.x + 1, carY - 5, 2, 2, '#f5c7a3');
+                    if (car === 0 && f % 2 === 0) {
+                        px(ctx, pt.x - 4, carY - 6, 1, 2, '#ffd9b8'); // arms up!
+                        px(ctx, pt.x + 4, carY - 6, 1, 2, '#f5c7a3');
+                    }
+                }
             }
             frames.push(c);
         }
@@ -288,39 +330,68 @@ function buildWaterRideVariant(buildings, type, tw, th, pal, seed) {
         for (let f = 0; f < 6; f++) {
             const [c, ctx] = createCanvas(w, h);
             drawGroundShadow(ctx, cx, h - 8, w / 2 - 5, 7);
-            // Warm stone/timber pier deck
+            // Lush Stardew Valley layered crystal water + sandy shoreline + river boulders!
             shadedBox(ctx, 2, 8, w - 4, h - 14, pal.base, '#fff7e6', '#6e5842');
-            // Sparkling layered pool/river
-            shadedBox(ctx, 6, 12, w - 12, h - 22, '#22a8d4', '#9ef7ff', '#124e78');
-            ditherRect(ctx, 8, 14, w - 16, h - 26, '#1a84b5');
-            // Ripples
-            for (let i = 0; i < 4; i++) {
-                const rx = 12 + ((i * 19 + f * 5) % Math.max(12, w - 28));
-                const ry = 18 + (i % 3) * 10;
-                px(ctx, rx, ry, 7, 1, '#c2fbff');
+            shadedBox(ctx, 5, 11, w - 10, h - 20, '#d9b56e', '#fae5aa', '#8c693a'); // wet sand bank
+            shadedBox(ctx, 7, 13, w - 14, h - 24, '#24a8d9', '#a3f7ff', '#10497a');
+            ditherRect(ctx, 9, 15, w - 18, h - 28, '#177cb8');
+            ditherRect(ctx, 13, 19, w - 26, h - 36, '#136094'); // deep crystal center
+            // Animated white foam shoreline + sunlit Stardew water diamond sparkles!
+            for (let i = 0; i < 6; i++) {
+                const rx = 11 + ((i * 17 + f * 5) % Math.max(12, w - 28));
+                const ry = 17 + (i % 3) * 10;
+                px(ctx, rx, ry, 8, 1, '#c7fcff');
+                if ((i + f) % 2 === 0)
+                    px(ctx, rx + 2, ry - 1, 2, 1, '#ffffff');
             }
-            // Animated Boat / Submarine / Ship!
+            // Cute lily pads + pink lotus flowers on calm water edges
+            shadedSphere(ctx, 14, h - 19, 4, '#9cf086', '#4aa858', '#1e5434', '#1e5434');
+            px(ctx, 13, h - 20, 2, 2, '#ff8cb3');
+            shadedSphere(ctx, w - 15, 20, 4, '#9cf086', '#4aa858', '#1e5434', '#1e5434');
+            // Animated Boat / Rapids Raft / Submarine with V-shaped Foamy Wake & Passengers!
             const angle = (f / 6) * Math.PI * 2;
-            const bx = Math.round(cx + Math.cos(angle) * (vert ? 10 : 20));
+            const bx = Math.round(cx + Math.cos(angle) * (vert ? 10 : 21));
             const by = Math.round(cy + Math.sin(angle) * (vert ? 18 : 8));
-            const hullCol = type === 'coral_sub' ? '#ffe169' : '#9c5a2e';
-            shadedBox(ctx, bx - 12, by - 5, 24, 9, hullCol, '#fff0b3', '#4a2210');
-            if (type === 'flying_dutchman' || type === 'viking_longship' || type === 'pirate_splash') {
-                px(ctx, bx - 1, by - 18, 2, 14, '#5c341d');
-                shadedBox(ctx, bx - 6, by - 15, 12, 8, '#fff6df', '#ffffff', '#a89ba6');
+            const prevAngle = angle - 0.55;
+            const wx = Math.round(cx + Math.cos(prevAngle) * (vert ? 10 : 21));
+            const wy = Math.round(cy + Math.sin(prevAngle) * (vert ? 18 : 8));
+            // V-shaped white foamy water wake trailing behind the boat!
+            pixelLine(ctx, bx, by, wx, wy, 'rgba(255,255,255,0.75)', 3);
+            pixelLine(ctx, bx, by + 2, wx - 2, wy + 2, 'rgba(180,248,255,0.6)', 2);
+            if (type === 'pharaoh_rapid') {
+                // Real Circular River-Rapids Raft with seated passengers & splash!
+                shadedSphere(ctx, bx, by, 9, '#ff9f43', '#d95b2b', '#6e2314');
+                shadedSphere(ctx, bx, by, 5, '#473026', '#2b1b14', '#191624');
+                px(ctx, bx - 3, by - 3, 2, 2, '#ffd9b8'); // passenger 1
+                px(ctx, bx + 1, by - 3, 2, 2, '#ff5983'); // passenger 2
+                px(ctx, bx - 1, by + 1, 2, 2, '#ffe169'); // passenger 3
             }
-            else if (type === 'lantern_boat') {
-                pixelGlow(ctx, bx - 6, by - 7, '#ffffff', '#ffe169', 2);
-                pixelGlow(ctx, bx + 6, by - 7, '#ffffff', '#ff9f43', 2);
+            else {
+                const hullCol = type === 'coral_sub' ? '#ffe169' : '#9c5a2e';
+                shadedBox(ctx, bx - 13, by - 5, 26, 9, hullCol, '#fff0b3', '#4a2210');
+                // Seated tiny passengers enjoying the boat ride!
+                px(ctx, bx - 6, by - 8, 3, 3, '#ff5983');
+                px(ctx, bx - 6, by - 10, 2, 2, '#ffd9b8');
+                px(ctx, bx + 2, by - 8, 3, 3, '#4ef0ff');
+                px(ctx, bx + 2, by - 10, 2, 2, '#f5c7a3');
+                if (type === 'flying_dutchman' || type === 'viking_longship' || type === 'pirate_splash') {
+                    px(ctx, bx - 1, by - 20, 2, 16, '#5c341d');
+                    shadedBox(ctx, bx - 6, by - 17, 13, 9, '#fff6df', '#ffffff', '#a89ba6');
+                    px(ctx, bx + 1, by - 22, 6, 3, '#e03b48'); // pennant flag
+                }
+                else if (type === 'lantern_boat') {
+                    pixelGlow(ctx, bx - 8, by - 8, '#ffffff', '#ffe169', 2);
+                    pixelGlow(ctx, bx + 8, by - 8, '#ffffff', '#ff9f43', 2);
+                }
+                else if (type === 'coral_sub') {
+                    px(ctx, bx - 3, by - 9, 6, 4, '#ffe169');
+                    px(ctx, bx - 8, by - 2, 3, 3, '#4ef0ff');
+                    px(ctx, bx + 4, by - 2, 3, 3, '#4ef0ff');
+                }
             }
-            else if (type === 'coral_sub') {
-                px(ctx, bx - 3, by - 8, 6, 4, '#ffe169');
-                px(ctx, bx - 8, by - 2, 3, 3, '#4ef0ff');
-                px(ctx, bx + 4, by - 2, 3, 3, '#4ef0ff');
-            }
-            // Center theme island / bridge / lantern
+            // Center theme island / rock archway with waterfall shimmer
             if (seed % 2 === 0) {
-                shadedBox(ctx, cx - 10, 8, 20, 10, pal.main, pal.hi, pal.lo);
+                shadedBox(ctx, cx - 11, 7, 22, 11, pal.main, pal.hi, pal.lo);
                 pixelGlow(ctx, cx, 12, '#ffffff', pal.accent, 1);
             }
             frames.push(c);
