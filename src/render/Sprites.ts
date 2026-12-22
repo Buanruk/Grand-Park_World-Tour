@@ -150,7 +150,7 @@ export class SpriteAtlas {
   }
 
   private buildCityGrass(): void {
-    // Warm Stardew Valley-inspired meadow grass palettes tailored per World Tour City!
+    // Seamless lush sunlit emerald meadow (modern RCT4 Mobile + Stardew Valley warmth — zero harsh tile seams!)
     for (const [cityId, city] of Object.entries(CITY_MAP) as Array<[CityId, (typeof CITY_MAP)[CityId]]>) {
       const tiles: HTMLCanvasElement[] = [];
       for (let v = 0; v < 4; v++) {
@@ -160,27 +160,22 @@ export class SpriteAtlas {
         const hi = isLight ? city.grassHiLight : city.grassHiDark;
         const sh = isLight ? city.grassShLight : city.grassShDark;
         px(ctx, 0, 0, TILE_SIZE, TILE_SIZE, base);
-        // Soft Stardew-style organic dithered patches (warmer & less harsh grid edge!)
-        ditherRect(ctx, 2, 3, 12, 7, hi);
-        ditherRect(ctx, 16, 17, 13, 9, sh);
-        px(ctx, 0, 0, TILE_SIZE, 1, hi);
-        px(ctx, 0, TILE_SIZE - 1, TILE_SIZE, 1, sh);
+        // Very soft sunlit dappled meadow patches (no hard square borders!)
+        ditherRect(ctx, 4, 4, 14, 10, hi);
+        ditherRect(ctx, 16, 16, 12, 10, sh);
 
-        const tufts = [[5, 7], [19, 6], [25, 16], [8, 22], [19, 25]];
+        const tufts = [[6, 8], [20, 7], [24, 18], [9, 23]];
         for (let i = 0; i < tufts.length; i++) {
           const tx = ((tufts[i][0] + v * 5) % 24) + 3;
           const ty = ((tufts[i][1] + v * 7) % 24) + 3;
-          px(ctx, tx, ty + 1, 3, 1, sh);
-          px(ctx, tx, ty, 1, 1, hi);
-          px(ctx, tx + 2, ty - 1, 1, 2, '#b3ed87');
+          px(ctx, tx, ty + 1, 2, 1, sh);
+          px(ctx, tx + 1, ty, 1, 1, hi);
         }
         if (v === 2) {
-          // Tiny clover / daisy
-          px(ctx, 11, 13, 3, 3, cityId === 'tokyo' ? '#ffd6e8' : '#fff9db');
-          px(ctx, 12, 14, 1, 1, '#f4b942');
+          px(ctx, 12, 14, 2, 2, cityId === 'tokyo' ? '#ffd6e8' : '#fff9db');
+          px(ctx, 13, 14, 1, 1, '#f4b942');
         } else if (v === 3) {
-          px(ctx, 21, 9, 3, 3, cityId === 'dubai' ? '#ffe899' : '#ffd6e8');
-          px(ctx, 22, 10, 1, 1, '#ffe169');
+          px(ctx, 21, 10, 2, 2, cityId === 'dubai' ? '#ffe899' : '#ffd6e8');
         }
         tiles.push(c);
       }

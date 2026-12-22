@@ -1590,3 +1590,281 @@ body,
   vertical-align: middle;
   margin-right: 4px;
 }
+
+/* =========================================================================
+   MODERN MINIMALIST FROSTED-GLASS CONSOLE THEME (RCT4 Mobile Inspired!)
+   Replaces heavy retro brown pixel boxes with sleek, airy, rounded glass UI
+   ========================================================================= */
+.pixel-panel {
+  background: rgba(255, 255, 255, 0.86) !important;
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.9) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 10px 30px rgba(16, 32, 48, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+#top-hud {
+  top: calc(10px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
+  right: calc(12px + var(--safe-right));
+  padding: 6px 10px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(242, 246, 252, 0.86)) !important;
+}
+
+.hud-brand {
+  background: linear-gradient(135deg, #ff5e62, #ff9966) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 3px 11px 3px 5px !important;
+  box-shadow: 0 3px 10px rgba(255, 94, 98, 0.35) !important;
+  letter-spacing: 0.2px;
+}
+
+.brand-logo {
+  border-radius: 50% !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.9) !important;
+}
+
+.stat-pill,
+.clock-pill {
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  border-radius: 999px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.06) !important;
+}
+
+.stat-money {
+  background: linear-gradient(180deg, #fff9d6, #ffeaa0) !important;
+  color: #6b4500 !important;
+}
+
+.stat-stars {
+  background: linear-gradient(180deg, #fff3b0, #ffd447) !important;
+  color: #613a00 !important;
+}
+
+.stat-guests {
+  background: linear-gradient(180deg, #f0f9ff, #d9efff) !important;
+  color: #0f4c75 !important;
+}
+
+.stat-clean {
+  background: linear-gradient(180deg, #e6fbf5, #c3f5e6) !important;
+  color: #0d5c48 !important;
+}
+
+.stat-happy {
+  background: linear-gradient(180deg, #e8fae8, #c4f2c7) !important;
+  color: #165e2d !important;
+}
+
+.clock-pill {
+  background: rgba(241, 245, 249, 0.92) !important;
+  padding: 3px 10px !important;
+  min-width: 82px !important;
+}
+
+.upkeep-bar-wrap {
+  border: none !important;
+  border-radius: 999px !important;
+  background: rgba(15, 23, 42, 0.1) !important;
+  height: 4px !important;
+  overflow: hidden;
+}
+
+#upkeep-bar-fill {
+  background: linear-gradient(90deg, #34d399, #fbbf24) !important;
+  border-radius: 999px !important;
+}
+
+/* Sleek Modern Rounded Buttons */
+.pixel-btn {
+  background: linear-gradient(180deg, #ffffff, #f1f5f9) !important;
+  color: #1e293b !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.08) !important;
+  font-weight: 700 !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease !important;
+}
+
+.pixel-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14) !important;
+  background: #ffffff !important;
+}
+
+.pixel-btn:active {
+  transform: translateY(0) scale(0.96);
+}
+
+.pixel-btn.active {
+  background: linear-gradient(135deg, #3b82f6, #2563eb) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35) !important;
+}
+
+.pixel-btn.good-btn {
+  background: linear-gradient(135deg, #10b981, #059669) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.32) !important;
+}
+
+.pixel-btn.danger-btn {
+  background: linear-gradient(135deg, #f43f5e, #e11d48) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 3px 10px rgba(244, 63, 94, 0.28) !important;
+}
+
+.pixel-btn.admin-btn {
+  background: linear-gradient(135deg, #f59e0b, #d97706) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+
+.pixel-btn.staff-btn {
+  background: linear-gradient(180deg, #fff7ed, #ffedd5) !important;
+  color: #9a3412 !important;
+}
+
+.mini-badge {
+  border-radius: 999px !important;
+  border: 1.5px solid #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* Sleek Floating Bottom Build Dock */
+#bottom-tray {
+  left: calc(12px + var(--safe-left)) !important;
+  right: calc(12px + var(--safe-right)) !important;
+  bottom: calc(10px + var(--safe-bottom)) !important;
+  padding: 6px 10px 8px !important;
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.88) !important;
+}
+
+.pixel-tab,
+.theme-chip {
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  border-radius: 999px !important;
+  background: rgba(241, 245, 249, 0.9) !important;
+  color: #334155 !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+  transition: all 0.12s ease !important;
+}
+
+.pixel-tab.active,
+.theme-chip.active {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 3px 9px rgba(14, 165, 233, 0.35) !important;
+}
+
+.build-card {
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  border-radius: 14px !important;
+  background: linear-gradient(180deg, #ffffff, #f8fafc) !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+.build-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.12) !important;
+}
+
+.build-card.active {
+  border: 2px solid #2563eb !important;
+  background: linear-gradient(180deg, #eff6ff, #dbeafe) !important;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.25) !important;
+}
+
+.card-thumb-wrap {
+  border: none !important;
+  border-radius: 10px !important;
+  background: radial-gradient(circle at 50% 35%, #d9f9d4, #8fd98f) !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+}
+
+.card-price {
+  color: #059669 !important;
+  font-weight: 700 !important;
+}
+
+/* Floating Right Controls & Minimap */
+.thumb-btn {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 14px !important;
+  background: rgba(255, 255, 255, 0.9) !important;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16) !important;
+}
+
+#minimap-wrap {
+  border-radius: 16px !important;
+  overflow: hidden;
+  padding: 6px !important;
+}
+
+#minimap-canvas {
+  border-radius: 10px !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+}
+
+.info-header {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+  padding-bottom: 6px;
+}
+
+.prog-card,
+.staff-row,
+.condition-box,
+.price-box {
+  border-radius: 12px !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  background: #f8fafc !important;
+}
+
+.prog-card.done {
+  background: #ecfdf5 !important;
+  border-color: #6ee7b7 !important;
+}
+
+.pixel-input {
+  border-radius: 12px !important;
+  border: 1px solid rgba(15, 23, 42, 0.18) !important;
+  background: #ffffff !important;
+}
+
+.pixel-toast {
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.7) !important;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18) !important;
+  backdrop-filter: blur(10px);
+}
+
+#controls-hint {
+  border-radius: 999px !important;
+  background: rgba(15, 23, 42, 0.65) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #f8fafc !important;
+  backdrop-filter: blur(8px);
+}
+
+.dpad-btn {
+  border-radius: 14px !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  backdrop-filter: blur(8px);
+}

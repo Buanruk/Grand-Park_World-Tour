@@ -389,8 +389,53 @@ function buildWaterRideVariant(buildings, type, tw, th, pal, seed) {
                     px(ctx, bx + 4, by - 2, 3, 3, '#4ef0ff');
                 }
             }
-            // Center theme island / rock archway with waterfall shimmer
-            if (seed % 2 === 0) {
+            // Center / theme landmark so EVERY water ride silhouette looks totally unique!
+            if (type === 'floating_market_ride') {
+                // Colorful Thai market umbrellas & fruit stalls along the canal edge!
+                for (const [ux, col] of [[12, '#e03b48'], [w - 14, '#f5c542']]) {
+                    shadedBox(ctx, ux - 4, 12, 8, 8, '#8c5a38', '#d9a46c', '#4a2e1d');
+                    shadedSphere(ctx, ux, 11, 7, '#ffffff', col, '#3d1d1c');
+                }
+                shadedBox(ctx, cx - 10, 6, 20, 9, '#d93848', '#ff8590', '#631424');
+            }
+            else if (type === 'lantern_boat') {
+                // Glowing golden Yi Peng lanterns floating on the water & sky!
+                for (const [lx, ly] of [[18, 22], [w - 18, 26], [cx, 16], [cx - 14, h - 18], [cx + 16, h - 20]]) {
+                    pixelGlow(ctx, lx, ly - (f % 2), '#ffffff', '#ffe169', 3);
+                }
+            }
+            else if (type === 'nile_cruise') {
+                // Twin Egyptian golden palm obelisks flanking the Nile!
+                shadedBox(ctx, 10, 6, 7, 16, '#e6b85c', '#fff4b3', '#7a521e');
+                shadedBox(ctx, w - 17, 6, 7, 16, '#e6b85c', '#fff4b3', '#7a521e');
+                px(ctx, 11, 3, 5, 4, '#ffe169');
+                px(ctx, w - 16, 3, 5, 4, '#ffe169');
+            }
+            else if (type === 'lazy_lagoon') {
+                // Lush palm island centerpiece + striped beach umbrella!
+                shadedSphere(ctx, cx, cy, 11, '#fae5aa', '#e0bd75', '#8c693a');
+                px(ctx, cx - 1, cy - 15, 3, 15, '#7a4b26');
+                shadedSphere(ctx, cx, cy - 16, 7, '#9cf086', '#45a356', '#1e5434');
+            }
+            else if (type === 'pharaoh_rapid') {
+                // Carved sandstone waterfall arch & rushing rapids!
+                shadedBox(ctx, cx - 16, 4, 32, 16, '#d4a652', '#fff0b3', '#6e471e');
+                px(ctx, cx - 8, 12, 16, 12, '#6ef5ff');
+                px(ctx, cx - 5, 12 + (f % 3), 10, 10, '#ffffff');
+            }
+            else if (type === 'coral_sub') {
+                // Vibrant coral reef dome & bubbling diving bell!
+                shadedSphere(ctx, 16, 14, 7, '#ffb3c9', '#ff5983', '#8c1d4c');
+                shadedSphere(ctx, w - 16, 15, 6, '#b5fbff', '#4ef0ff', '#14588a');
+                pixelGlow(ctx, cx, 14, '#ffffff', '#7bf1a8', 2);
+            }
+            else if (type === 'flying_dutchman' || type === 'viking_longship' || type === 'pirate_splash') {
+                // Timber fortress dock & skull/dragon cannon arch
+                shadedBox(ctx, cx - 14, 5, 28, 11, '#754629', '#c98e59', '#3d1e0e');
+                pixelGlow(ctx, cx - 10, 7, '#ffffff', '#ff9f43', 2);
+                pixelGlow(ctx, cx + 10, 7, '#ffffff', '#ff9f43', 2);
+            }
+            else if (seed % 2 === 0) {
                 shadedBox(ctx, cx - 11, 7, 22, 11, pal.main, pal.hi, pal.lo);
                 pixelGlow(ctx, cx, 12, '#ffffff', pal.accent, 1);
             }
