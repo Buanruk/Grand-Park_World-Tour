@@ -1501,3 +1501,92 @@ body,
     max-height: calc(100vh - 154px - var(--safe-top) - var(--safe-bottom));
   }
 }
+
+/* ---- Planet Coaster Walk-in-Park Mode HUD ---- */
+#walk-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 45;
+}
+
+.walk-top-banner {
+  position: fixed;
+  top: calc(64px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  pointer-events: auto;
+  font-size: 13px;
+  font-weight: 700;
+  max-width: calc(100vw - 24px);
+}
+
+.walk-actions {
+  display: flex;
+  gap: 6px;
+}
+
+#walk-dpad {
+  position: fixed;
+  left: calc(16px + var(--safe-left));
+  bottom: calc(28px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.dpad-mid {
+  display: flex;
+  gap: 42px;
+}
+
+.dpad-btn {
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+  padding: 0;
+  opacity: 0.9;
+}
+
+.prog-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: var(--bg-parchment);
+  border: 2px solid var(--border-dark);
+  margin-bottom: 6px;
+}
+
+.prog-card.done {
+  background: #e6f7eb;
+  border-color: #2f7d4d;
+}
+
+.prog-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.prog-card-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.city-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border-dark);
+  vertical-align: middle;
+  margin-right: 4px;
+}

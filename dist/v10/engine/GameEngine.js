@@ -1,7 +1,7 @@
-import { BUILDABLE_LIST, CATALOG, LAND_PLOTS, STAFF_CATALOG } from '../data/catalog.js';
+import { BUILDABLE_LIST, CATALOG, isPathFloorType, LAND_PLOTS, STAFF_CATALOG } from '../data/catalog.js';
 import { ParkRenderer } from '../render/Renderer.js';
 import { SpriteAtlas, TILE_SIZE } from '../render/Sprites.js';
-import { ENTRANCE_X, GRID_HEIGHT, GRID_WIDTH } from '../simulation/Grid.js';
+import { ENTRANCE_GATE_TILE, ENTRANCE_X, GRID_HEIGHT, GRID_WIDTH } from '../simulation/Grid.js';
 import { ParkSimulation } from '../simulation/Simulation.js';
 import { AudioEngine } from './AudioEngine.js';
 import { AuthService } from './AuthService.js';
@@ -30,6 +30,18 @@ export class GameEngine {
         this.selectedGuestId = null;
         this.activePatrolStaffId = null;
         this.hoverTile = null;
+        // Planet Coaster Walk-in-Park Mode!
+        this.walkAvatar = {
+            active: false,
+            x: ENTRANCE_GATE_TILE.x + 0.5,
+            y: ENTRANCE_GATE_TILE.y + 1.5,
+            facing: 1,
+            walkPhase: 0,
+            ridingBuildingId: null,
+            rideTimer: 0,
+        };
+        this.touchMoveVec = { x: 0, y: 0 };
+        this.lastNearbyRideId = null;
         this.rafId = 0;
         this.lastFrameTime = 0;
         this.accumulator = 0;
@@ -86,6 +98,9 @@ export class GameEngine {
             const rawDt = Math.min(0.1, (now - this.lastFrameTime) / 1000);
             this.lastFrameTime = now;
             this.updateCameraKeyboard(rawDt);
+            if (this.walkAvatar.active) {
+                this.updateWalkAvatar(rawDt);
+            }
             if (this.speed > 0) {
                 this.accumulator += rawDt * this.speed;
                 let steps = 0;
@@ -95,7 +110,7 @@ export class GameEngine {
                     steps++;
                 }
             }
-            this.renderer.render(this.sim, this.camera, this.dpr, this.hoverTile, this.tool, this.selectedBuildingId, this.activePatrolStaffId);
+            this.renderer.render(this.sim, this.camera, this.dpr, this.walkAvatar.active ? null : this.hoverTile, this.walkAvatar.active ? { kind: 'select' } : this.tool, this.selectedBuildingId, this.activePatrolStaffId, this.walkAvatar);
             if (this.minimapCanvas) {
                 this.renderer.renderMinimap(this.minimapCanvas, this.sim, this.camera);
             }
@@ -696,7 +711,7 @@ export class GameEngine {
             return true;
         if (this.tool.kind === 'build') {
             const def = CATALOG[this.tool.buildingType];
-            return this.tool.buildingType === 'path' || this.tool.buildingType === 'queue' || (def.category === 'decor' && def.width === 1 && def.height === 1);
+            return isPathFloorType(this.tool.buildingType) || this.tool.buildingType === 'queue' || (def.category === 'decor' && def.width === 1 && def.height === 1);
         }
         return false;
     }
@@ -724,7 +739,7 @@ export class GameEngine {
         if (this.tool.kind === 'build') {
             const def = CATALOG[this.tool.buildingType];
             if (isDrag &&
-                this.tool.buildingType !== 'path' &&
+                !isPathFloorType(this.tool.buildingType) &&
                 this.tool.buildingType !== 'queue' &&
                 !(def.category === 'decor' && def.width === 1 && def.height === 1)) {
                 return;
@@ -733,7 +748,7 @@ export class GameEngine {
             if (res.ok) {
                 this.audio.playPlace();
                 // Auto-switch back to Pan/Select mode after placing Rides, Shops, or Decor to prevent accidental double-placement!
-                const isPathOrQueue = this.tool.buildingType === 'path' || this.tool.buildingType === 'queue';
+                const isPathOrQueue = isPathFloorType(this.tool.buildingType) || this.tool.buildingType === 'queue';
                 if (!isPathOrQueue) {
                     this.setTool({ kind: 'select' });
                 }
@@ -807,7 +822,7 @@ export class GameEngine {
                 return;
             }
             const b = this.sim.grid.getBuildingAt(tile.x, tile.y);
-            if (b && b.type !== 'path' && b.type !== 'queue') {
+            if (b && !isPathFloorType(b.type) && b.type !== 'queue') {
                 this.selectedBuildingId = b.id;
                 this.selectedGuestId = null;
                 this.audio.playClick();
@@ -998,6 +1013,10 @@ export class GameEngine {
                 this.setTool({ kind: 'select' });
                 return;
             }
+            if (e.code === 'KeyF') {
+                this.toggleWalkMode();
+                return;
+            }
             if (e.code === 'KeyR') {
                 this.rotateCurrentTool();
                 return;
@@ -1033,5 +1052,163 @@ export class GameEngine {
                     this.setSpeed(this.speed === 0 ? 1 : 0);
             }
         });
+    }
+    // ---- Planet Coaster Walk-in-Park Mode ----
+    toggleWalkMode() {
+        const next = !this.walkAvatar.active;
+        this.walkAvatar.active = next;
+        this.walkAvatar.ridingBuildingId = null;
+        this.walkAvatar.rideTimer = 0;
+        this.touchMoveVec = { x: 0, y: 0 };
+        if (next) {
+            this.setTool({ kind: 'select' });
+            this.selectedBuildingId = null;
+            this.selectedGuestId = null;
+            this.callbacks.onSelectBuilding?.(null);
+            this.callbacks.onSelectGuest?.(null);
+            // Spawn player right near camera center if inside bounds, else entrance gate
+            const tx = Math.max(1, Math.min(GRID_WIDTH - 2, Math.floor(this.camera.x / TILE_SIZE)));
+            const ty = Math.max(2, Math.min(GRID_HEIGHT - 2, Math.floor(this.camera.y / TILE_SIZE)));
+            this.walkAvatar.x = tx + 0.5;
+            this.walkAvatar.y = ty + 0.5;
+            this.camera.zoom = 2.25;
+            this.audio.playClick();
+            this.callbacks.onToast?.('🚶 โหมดเดินชมสวนเปิดแล้ว! ใช้ WASD / ปุ่มลูกศร หรือจอยบนจอเพื่อเดินเล่น', 'good');
+        }
+        else {
+            this.camera.zoom = window.innerWidth < 768 ? 0.9 : 1.35;
+            this.audio.playClick();
+        }
+        this.lastNearbyRideId = null;
+        this.callbacks.onWalkChange?.(next, next ? this.getNearbyRideForAvatar() : null);
+    }
+    setWalkInput(dx, dy) {
+        this.touchMoveVec = { x: dx, y: dy };
+    }
+    getNearbyRideForAvatar() {
+        let best = null;
+        let bestDist = 2.4;
+        for (const b of this.sim.grid.buildings.values()) {
+            const cat = CATALOG[b.type].category;
+            if (cat !== 'ride' && cat !== 'shop')
+                continue;
+            const cx = b.x + b.width * 0.5;
+            const cy = b.y + b.height * 0.5;
+            const d = Math.hypot(cx - this.walkAvatar.x, cy - this.walkAvatar.y);
+            const reach = Math.max(b.width, b.height) * 0.65 + 1.15;
+            if (d <= reach && d < bestDist + reach * 0.35) {
+                best = b;
+                bestDist = d;
+            }
+        }
+        return best;
+    }
+    rideNearbyAvatar() {
+        if (!this.walkAvatar.active)
+            return;
+        const target = this.getNearbyRideForAvatar();
+        if (!target) {
+            this.callbacks.onToast?.('เดินไปใกล้ๆ เครื่องเล่นหรือร้านค้าก่อนนะครับ', 'info');
+            return;
+        }
+        const def = CATALOG[target.type];
+        this.walkAvatar.ridingBuildingId = target.id;
+        this.walkAvatar.rideTimer = 4.0;
+        this.audio.playFireworks();
+        this.sim.addFloatingText(target.x + target.width * 0.5, target.y, `🎉 สนุกกับ ${def.name}!`, '#ffe169');
+        this.callbacks.onToast?.(`🎢 กำลังสัมผัสประสบการณ์ "${def.name}" แบบใกล้ชิด!`, 'good');
+        this.callbacks.onWalkChange?.(true, target);
+    }
+    updateWalkAvatar(rawDt) {
+        const a = this.walkAvatar;
+        if (a.ridingBuildingId) {
+            const b = this.sim.grid.buildings.get(a.ridingBuildingId);
+            a.rideTimer -= rawDt;
+            if (b) {
+                const tx = (b.x + b.width * 0.5) * TILE_SIZE;
+                const ty = (b.y + b.height * 0.5) * TILE_SIZE;
+                this.camera.x += (tx - this.camera.x) * Math.min(1, rawDt * 8);
+                this.camera.y += (ty - this.camera.y) * Math.min(1, rawDt * 8);
+                this.camera.zoom = 2.55;
+            }
+            if (a.rideTimer <= 0 || !b) {
+                a.ridingBuildingId = null;
+                this.camera.zoom = 2.25;
+                this.callbacks.onWalkChange?.(true, this.getNearbyRideForAvatar());
+            }
+            return;
+        }
+        let vx = this.touchMoveVec.x;
+        let vy = this.touchMoveVec.y;
+        if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft'))
+            vx -= 1;
+        if (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight'))
+            vx += 1;
+        if (this.keysPressed.has('KeyW') || this.keysPressed.has('ArrowUp'))
+            vy -= 1;
+        if (this.keysPressed.has('KeyS') || this.keysPressed.has('ArrowDown'))
+            vy += 1;
+        if (vx !== 0 || vy !== 0) {
+            const len = Math.hypot(vx, vy);
+            vx /= len;
+            vy /= len;
+            const speed = 3.8; // tiles/sec
+            a.x = Math.max(0.5, Math.min(GRID_WIDTH - 0.5, a.x + vx * speed * rawDt));
+            a.y = Math.max(2.0, Math.min(GRID_HEIGHT - 0.5, a.y + vy * speed * rawDt));
+            if (Math.abs(vx) > 0.1)
+                a.facing = vx >= 0 ? 1 : -1;
+            a.walkPhase += rawDt * 9;
+        }
+        // Smooth camera chase over player avatar
+        const targetX = a.x * TILE_SIZE;
+        const targetY = a.y * TILE_SIZE - 12;
+        this.camera.x += (targetX - this.camera.x) * Math.min(1, rawDt * 8);
+        this.camera.y += (targetY - this.camera.y) * Math.min(1, rawDt * 8);
+        this.clampCamera();
+        const nearby = this.getNearbyRideForAvatar();
+        const nid = nearby?.id ?? null;
+        if (nid !== this.lastNearbyRideId) {
+            this.lastNearbyRideId = nid;
+            this.callbacks.onWalkChange?.(true, nearby);
+        }
+    }
+    // ---- Long-Term Progression Wrappers ----
+    unlockTech(id) {
+        const res = this.sim.unlockTech(id);
+        if (res.ok)
+            this.audio.playFireworks();
+        else if (res.reason) {
+            this.audio.playError();
+            this.callbacks.onToast?.(res.reason, 'warn');
+        }
+        this.syncUI();
+    }
+    claimDailyQuest(id) {
+        const res = this.sim.claimDailyQuest(id);
+        if (res.ok)
+            this.audio.playCoin();
+        else if (res.reason)
+            this.callbacks.onToast?.(res.reason, 'warn');
+        this.syncUI();
+    }
+    claimAchievement(id) {
+        const res = this.sim.claimAchievement(id);
+        if (res.ok)
+            this.audio.playFireworks();
+        else if (res.reason)
+            this.callbacks.onToast?.(res.reason, 'warn');
+        this.syncUI();
+    }
+    openNewCityPrestige(cityId) {
+        const res = this.sim.openNewCityPrestige(cityId);
+        if (res.ok) {
+            this.audio.playFireworks();
+            this.centerCamera();
+        }
+        else if (res.reason) {
+            this.audio.playError();
+            this.callbacks.onToast?.(res.reason, 'warn');
+        }
+        this.syncUI();
     }
 }

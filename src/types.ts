@@ -6,7 +6,16 @@ export type BuildingType =
   | 'entrance'
   | 'path'
   | 'queue'
-  // Rides (35)
+  // 8 New Floor/Path Styles
+  | 'path_marble'
+  | 'path_wood'
+  | 'path_sakura'
+  | 'path_sand'
+  | 'path_brick'
+  | 'path_neon'
+  | 'path_aqua'
+  | 'path_gold'
+  // Original Rides (36)
   | 'carousel'
   | 'ferris'
   | 'coaster'
@@ -23,7 +32,6 @@ export type BuildingType =
   | 'water_slide'
   | 'wave_pool'
   | 'lazy_river'
-  // 20 New World Rides
   | 'bumper_cars'
   | 'swing_carousel'
   | 'go_karts'
@@ -44,6 +52,47 @@ export type BuildingType =
   | 'magic_carpet'
   | 'camel_safari'
   | 'aqua_coaster'
+  // 40 NEW Unique World Rides (Total 76 Rides!)
+  | 'looping_star'
+  | 'flying_dutchman'
+  | 'timber_wolf'
+  | 'sky_diver'
+  | 'hyperion_coaster'
+  | 'dive_coaster'
+  | 'inverted_raptor'
+  | 'mine_train'
+  | 'monorail_express'
+  | 'gondola_skyway'
+  | 'neon_wheel'
+  | 'haunted_manor'
+  | 'samurai_duel'
+  | 'lantern_boat'
+  | 'sakura_swing'
+  | 'kaiju_drop'
+  | 'eiffel_gyro'
+  | 'colosseum_chariot'
+  | 'alps_toboggan'
+  | 'viking_longship'
+  | 'louvre_laser'
+  | 'hollywood_stunt'
+  | 'wild_west_train'
+  | 'space_shuttle'
+  | 'monster_truck'
+  | 'route66_diner_ride'
+  | 'sphinx_labyrinth'
+  | 'pharaoh_rapid'
+  | 'nile_cruise'
+  | 'obelisk_drop'
+  | 'oasis_carousel'
+  | 'tsunami_bowl'
+  | 'lazy_lagoon'
+  | 'aqua_loop'
+  | 'surfing_sim'
+  | 'coral_sub'
+  | 'penguin_slide'
+  | 'pirate_splash'
+  | 'thai_elephant_parade'
+  | 'floating_market_ride'
   // Shops (8)
   | 'shaved_ice'
   | 'popcorn'
@@ -53,7 +102,7 @@ export type BuildingType =
   | 'gelato'
   | 'burger'
   | 'coconut_bar'
-  // Amenities & World Decor (16)
+  // Amenities & World Decor (24 + 20 NEW = 44!)
   | 'bench'
   | 'trash'
   | 'lamp'
@@ -77,7 +126,103 @@ export type BuildingType =
   | 'koi_pond'
   | 'waterfall_rock'
   | 'fire_brazier'
-  | 'neon_sign';
+  | 'neon_sign'
+  // 20 NEW Unique World Decorations
+  | 'jp_lantern'
+  | 'sakura_arch'
+  | 'moss_rock'
+  | 'bamboo_fence'
+  | 'thai_garuda'
+  | 'golden_lotus'
+  | 'rose_arch'
+  | 'cafe_table'
+  | 'marble_statue'
+  | 'topiary_swan'
+  | 'phone_booth'
+  | 'jukebox_prop'
+  | 'cowboy_wagon'
+  | 'rocket_model'
+  | 'golden_anubis'
+  | 'palm_oasis'
+  | 'lifeguard_chair'
+  | 'surfboard_rack'
+  | 'giant_tiki'
+  | 'coral_statue';
+
+export type CityId = 'bangkok' | 'tokyo' | 'paris' | 'dubai' | 'orlando';
+
+export type TechId =
+  | 'turbo_tracks'
+  | 'titanium_bolts'
+  | 'fast_maintenance'
+  | 'eco_cleaning'
+  | 'luxury_queues'
+  | 'neon_marketing'
+  | 'golden_tickets'
+  | 'solar_power'
+  | 'hyper_thrill'
+  | 'master_architect';
+
+export interface TechDef {
+  id: TechId;
+  name: string;
+  branch: 'engineering' | 'operations' | 'guest';
+  cost: number;
+  icon: string;
+  description: string;
+  requires?: TechId;
+}
+
+export interface CityDef {
+  id: CityId;
+  name: string;
+  flag: string;
+  themeBonus: WorldTheme;
+  incomeBonusPct: number;
+  rainChanceMult: number;
+  grassLight: string;
+  grassDark: string;
+  grassHiLight: string;
+  grassHiDark: string;
+  grassShLight: string;
+  grassShDark: string;
+  borderOuter: string;
+  description: string;
+}
+
+export interface DailyQuestProgress {
+  id: string;
+  title: string;
+  description: string;
+  reward: number;
+  current: number;
+  target: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+  reward: number;
+}
+
+export interface AchievementProgress extends AchievementDef {
+  unlocked: boolean;
+  claimed: boolean;
+}
+
+export interface WalkAvatarState {
+  active: boolean;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  walkPhase: number;
+  ridingBuildingId: string | null;
+  rideTimer: number;
+}
 
 export type Rotation = 0 | 1 | 2 | 3; // 0°, 90°, 180°, 270°
 
@@ -365,6 +510,13 @@ export interface ParkStats {
   activeThemesCount: number;
   synergyBuildingsCount: number;
   unclaimedQuestsCount: number;
+  // Long-Term Progression
+  currentCity: CityId;
+  goldenTickets: number;
+  prestigeMultiplier: number;
+  unlockedTechsCount: number;
+  unlockedAchievementsCount: number;
+  dailyQuestsReadyCount: number;
   activeCampaign: ActiveCampaign | null;
   todayIncome: number;
   todayExpenses: number;
@@ -395,6 +547,15 @@ export interface SaveData {
   unlockedPlots?: LandPlotId[];
   claimedQuests?: string[];
   financeHistory?: DailyFinanceRecord[];
+  // Long-Term Progression Save Fields
+  currentCity?: CityId;
+  goldenTickets?: number;
+  unlockedTechs?: TechId[];
+  claimedAchievements?: string[];
+  dailyQuestDay?: number;
+  dailyQuestBaseline?: { earned: number; visits: number; buildings: number; day: number };
+  claimedDailyQuests?: string[];
+  visitedCities?: CityId[];
   buildings: Array<{
     id: string;
     type: BuildingType;

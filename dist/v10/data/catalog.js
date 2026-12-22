@@ -1,3 +1,5 @@
+import { MEGA_CATALOG, MEGA_LIST } from './megaCatalog.js';
+export { isPathFloorType, PATH_FLOOR_TYPES } from './megaCatalog.js';
 export const THEME_META = {
     classic: { label: 'คลาสสิก', flag: '🎡', color: '#f4b942' },
     thai: { label: 'ไทย/งานวัด', flag: '🇹🇭', color: '#e45750' },
@@ -41,6 +43,8 @@ export const LAND_PLOTS = {
 };
 export const LAND_PLOT_LIST = [LAND_PLOTS.west, LAND_PLOTS.east, LAND_PLOTS.south];
 export const CATALOG = {
+    // ---- 8 NEW FLOOR STYLES + 40 NEW RIDES + 20 NEW DECOR ----
+    ...MEGA_CATALOG,
     entrance: {
         type: 'entrance',
         name: 'ประตูทางเข้า World Tour',
@@ -1871,10 +1875,11 @@ export const CATALOG = {
     },
 };
 export const BUILDABLE_LIST = [
-    // Paths
+    // Paths & Multiple Floors
     CATALOG.path,
     CATALOG.queue,
-    // World & Water Rides (35)
+    ...MEGA_LIST.filter((d) => d.category === 'path'),
+    // World & Water Rides (36 + 40 = 76 Rides!)
     CATALOG.carousel,
     CATALOG.bumper_cars,
     CATALOG.swing_carousel,
@@ -1945,6 +1950,7 @@ export const BUILDABLE_LIST = [
     CATALOG.waterfall_rock,
     CATALOG.fire_brazier,
     CATALOG.neon_sign,
+    ...MEGA_LIST.filter((d) => d.category === 'ride' || d.category === 'decor'),
 ];
 export const STAFF_CATALOG = {
     janitor: {

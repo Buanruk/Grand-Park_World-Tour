@@ -1,9 +1,19 @@
-import { CATALOG, LAND_PLOTS, STAFF_CATALOG, THEME_META } from '../data/catalog.js';
+import { CATALOG, isPathFloorType, LAND_PLOTS, STAFF_CATALOG, THEME_META } from '../data/catalog.js';
 import {
+  ACHIEVEMENTS,
+  CITY_MAP,
+  DAILY_QUEST_TEMPLATES,
+  TECH_MAP,
+  TECH_TREE,
+} from '../data/progression.js';
+import {
+  AchievementProgress,
   ActiveCampaign,
   BuildingInstance,
   BuildingType,
+  CityId,
   DailyFinanceRecord,
+  DailyQuestProgress,
   FireworkParticle,
   FloatingText,
   GridPoint,
@@ -20,6 +30,7 @@ import {
   SeasonEvent,
   StaffMember,
   StaffType,
+  TechId,
   WeatherType,
   WorldTheme,
 } from '../types.js';
@@ -120,6 +131,16 @@ export class ParkSimulation {
   highestStarsReached = 1;
   claimedQuests = new Set<string>();
   activeCampaign: ActiveCampaign | null = null;
+
+  // Long-Term Progression State (Tech Tree, Daily Quests, Achievements, World Tour Prestige)
+  currentCity: CityId = 'bangkok';
+  goldenTickets = 0;
+  unlockedTechs = new Set<TechId>();
+  claimedAchievements = new Set<string>();
+  visitedCities = new Set<CityId>(['bangkok']);
+  dailyQuestDay = 1;
+  dailyQuestBaseline = { earned: 0, visits: 0, buildings: 0, day: 1 };
+  claimedDailyQuests = new Set<string>();
 
   private weatherTimer = 42;
   private vipTimer = 48;
@@ -230,7 +251,7 @@ export class ParkSimulation {
 
   isBuildingConnected(b: BuildingInstance): boolean {
     if (b.type === 'entrance') return this.reachablePaths.size > 0;
-    if (b.type === 'path') return this.isTileReachable(b.x, b.y, false);
+    if (isPathFloorType(b.type)) return this.isTileReachable(b.x, b.y, false);
     if (b.type === 'queue') return this.isTileReachable(b.x, b.y, true);
 
     const def = CATALOG[b.type];
@@ -534,7 +555,7 @@ export class ParkSimulation {
         'good'
       );
     } else if (
-      type !== 'path' &&
+      !isPathFloorType(type) &&
       type !== 'queue' &&
       def.category !== 'decor' &&
       !this.isBuildingConnected(building)
@@ -559,7 +580,7 @@ export class ParkSimulation {
     const refund = Math.floor(def.cost * 0.5);
     this.money += refund;
 
-    if (b.type === 'path' || b.type === 'queue') {
+    if (isPathFloorType(b.type) || b.type === 'queue') {
       for (let i = this.litter.length - 1; i >= 0; i--) {
         if (this.litter[i].x === x && this.litter[i].y === y) {
           this.litter.splice(i, 1);
@@ -1935,7 +1956,11 @@ export class ParkSimulation {
         else if (this.season === 'songkran' && (def.theme === 'thai' || def.theme === 'water')) seasonMult = 1.25;
         else if (this.season === 'halloween' && (b.type === 'haunted_temple' || b.type.includes('coaster'))) seasonMult = 1.35;
         const levelMult = 1 + (b.level - 1) * 0.2;
-        const earned = Math.round(b.price * seasonMult * levelMult);
+        const prestigeMult = this.getPrestigeMultiplier();
+        const cityCfg = CITY_MAP[this.currentCity];
+        const cityThemeMult = def.theme === cityCfg.themeBonus ? 1 + cityCfg.incomeBonusPct / 100 : 1;
+        const thrillMult = def.category === 'ride' && this.unlockedTechs.has('hyper_thrill') ? 1.15 : 1;
+        const earned = Math.round(b.price * seasonMult * levelMult * prestigeMult * cityThemeMult * thrillMult);
         this.money += earned;
         this.todayIncome += earned;
         this.totalEarned += earned;
@@ -2277,13 +2302,17 @@ export class ParkSimulation {
   calculateBuildingUpkeep(): number {
     let sum = 0;
     for (const b of this.grid.buildings.values()) sum += CATALOG[b.type].upkeep;
-    return sum;
+    let mult = 1;
+    if (this.unlockedTechs.has('fast_maintenance')) mult *= 0.85;
+    if (this.unlockedTechs.has('solar_power')) mult *= 0.75;
+    return Math.round(sum * mult);
   }
 
   calculateStaffWages(): number {
     let sum = 0;
     for (const s of this.staff) sum += STAFF_CATALOG[s.type].wage;
-    return sum;
+    const mult = this.unlockedTechs.has('solar_power') ? 0.75 : 1;
+    return Math.round(sum * mult);
   }
 
   calculateLoanInterest(): number {
@@ -2331,6 +2360,8 @@ export class ParkSimulation {
     }
 
     const unclaimedQuestsCount = this.getQuests().filter((q) => q.completed && !q.claimed).length;
+    const dailyQuestsReadyCount = this.getDailyQuests().filter((q) => q.completed && !q.claimed).length;
+    const unlockedAchievementsCount = this.getAchievements().filter((a) => a.unlocked).length;
 
     return {
       money: this.isAdmin ? 999999999 : this.money,
@@ -2360,6 +2391,12 @@ export class ParkSimulation {
       activeThemesCount: this.getActiveWorldThemes().length,
       synergyBuildingsCount,
       unclaimedQuestsCount,
+      currentCity: this.currentCity,
+      goldenTickets: this.goldenTickets,
+      prestigeMultiplier: this.getPrestigeMultiplier(),
+      unlockedTechsCount: this.unlockedTechs.size,
+      unlockedAchievementsCount,
+      dailyQuestsReadyCount,
       activeCampaign: this.activeCampaign ? { ...this.activeCampaign } : null,
       todayIncome: this.todayIncome,
       todayExpenses: this.todayExpenses,
@@ -2399,6 +2436,14 @@ export class ParkSimulation {
       unlockedPlots: Array.from(this.grid.unlockedPlots),
       claimedQuests: Array.from(this.claimedQuests),
       financeHistory: this.financeHistory.map((f) => ({ ...f })),
+      currentCity: this.currentCity,
+      goldenTickets: this.goldenTickets,
+      unlockedTechs: Array.from(this.unlockedTechs),
+      claimedAchievements: Array.from(this.claimedAchievements),
+      dailyQuestDay: this.dailyQuestDay,
+      dailyQuestBaseline: { ...this.dailyQuestBaseline },
+      claimedDailyQuests: Array.from(this.claimedDailyQuests),
+      visitedCities: Array.from(this.visitedCities),
       buildings: Array.from(this.grid.buildings.values()).map((b) => ({
         id: b.id,
         type: b.type,
@@ -2462,6 +2507,29 @@ export class ParkSimulation {
     }
     if (Array.isArray(data.claimedQuests)) {
       for (const qid of data.claimedQuests) this.claimedQuests.add(qid);
+    }
+    this.currentCity = data.currentCity && CITY_MAP[data.currentCity] ? data.currentCity : 'bangkok';
+    this.goldenTickets = typeof data.goldenTickets === 'number' ? data.goldenTickets : 0;
+    this.unlockedTechs.clear();
+    if (Array.isArray(data.unlockedTechs)) {
+      for (const tid of data.unlockedTechs) if (TECH_MAP[tid]) this.unlockedTechs.add(tid);
+    }
+    this.claimedAchievements.clear();
+    if (Array.isArray(data.claimedAchievements)) {
+      for (const aid of data.claimedAchievements) this.claimedAchievements.add(aid);
+    }
+    this.visitedCities.clear();
+    this.visitedCities.add('bangkok');
+    if (Array.isArray(data.visitedCities)) {
+      for (const cid of data.visitedCities) if (CITY_MAP[cid]) this.visitedCities.add(cid);
+    }
+    this.dailyQuestDay = typeof data.dailyQuestDay === 'number' ? data.dailyQuestDay : this.day;
+    this.dailyQuestBaseline = data.dailyQuestBaseline
+      ? { ...data.dailyQuestBaseline }
+      : { earned: this.totalEarned, visits: this.getTotalVisitsCount(), buildings: this.grid.buildings.size, day: this.day };
+    this.claimedDailyQuests.clear();
+    if (Array.isArray(data.claimedDailyQuests)) {
+      for (const qid of data.claimedDailyQuests) this.claimedDailyQuests.add(qid);
     }
 
     let hasEntrance = false;
@@ -2529,5 +2597,177 @@ export class ParkSimulation {
     this.events.onStaffChange?.();
     this.events.onWorldChange?.();
     return true;
+  }
+
+  // =========================================================================
+  // LONG-TERM PROGRESSION: TECH TREE, DAILY QUESTS, ACHIEVEMENTS, PRESTIGE
+  // =========================================================================
+
+  getPrestigeMultiplier(): number {
+    const cityBonus = this.unlockedTechs.has('golden_tickets') ? 0.25 : 0;
+    return Number((1 + this.goldenTickets * 0.15 + cityBonus).toFixed(2));
+  }
+
+  hasTech(id: TechId): boolean {
+    return this.unlockedTechs.has(id);
+  }
+
+  unlockTech(id: TechId): { ok: boolean; reason?: string } {
+    const def = TECH_MAP[id];
+    if (!def) return { ok: false, reason: 'ไม่พบเทคโนโลยีนี้' };
+    if (this.unlockedTechs.has(id)) return { ok: false, reason: 'วิจัยไปแล้ว' };
+    if (def.requires && !this.unlockedTechs.has(def.requires)) {
+      return { ok: false, reason: `ต้องวิจัย "${TECH_MAP[def.requires].name}" ก่อน` };
+    }
+    if (!this.isAdmin && this.money < def.cost) {
+      return { ok: false, reason: `เงินไม่พอวิจัย (ต้องการ ฿${def.cost.toLocaleString()})` };
+    }
+    this.spendMoney(def.cost);
+    this.todayExpenses += def.cost;
+    this.unlockedTechs.add(id);
+    this.launchFireworks(4);
+    this.events.onToast?.(`🔬 วิจัยสำเร็จ: "${def.name}" — ${def.description}`, 'good');
+    this.events.onWorldChange?.();
+    return { ok: true };
+  }
+
+  private getTotalVisitsCount(): number {
+    let sum = 0;
+    for (const b of this.grid.buildings.values()) sum += b.totalVisits;
+    return sum;
+  }
+
+  private ensureDailyQuestDay(): void {
+    if (this.dailyQuestDay !== this.day) {
+      this.dailyQuestDay = this.day;
+      this.dailyQuestBaseline = {
+        earned: this.totalEarned,
+        visits: this.getTotalVisitsCount(),
+        buildings: this.grid.buildings.size,
+        day: this.day,
+      };
+      this.claimedDailyQuests.clear();
+    }
+  }
+
+  getDailyQuests(): DailyQuestProgress[] {
+    this.ensureDailyQuestDay();
+    const total = DAILY_QUEST_TEMPLATES.length;
+    const picks = [
+      DAILY_QUEST_TEMPLATES[(this.day * 3) % total],
+      DAILY_QUEST_TEMPLATES[(this.day * 3 + 2) % total],
+      DAILY_QUEST_TEMPLATES[(this.day * 3 + 5) % total],
+    ];
+    const earnedToday = Math.max(0, Math.round(this.totalEarned - this.dailyQuestBaseline.earned));
+    const visitsToday = Math.max(0, this.getTotalVisitsCount() - this.dailyQuestBaseline.visits);
+    const builtToday = Math.max(0, this.grid.buildings.size - this.dailyQuestBaseline.buildings);
+    const happy = this.calculateSatisfaction();
+
+    return picks.map((tpl) => {
+      const current =
+        tpl.metric === 'earned'
+          ? earnedToday
+          : tpl.metric === 'visits'
+            ? visitsToday
+            : tpl.metric === 'buildings'
+              ? builtToday
+              : happy;
+      const key = `${this.day}_${tpl.id}`;
+      return {
+        id: tpl.id,
+        title: tpl.title,
+        description: tpl.description,
+        reward: tpl.reward,
+        current: Math.min(tpl.target, current),
+        target: tpl.target,
+        completed: current >= tpl.target,
+        claimed: this.claimedDailyQuests.has(key),
+      };
+    });
+  }
+
+  claimDailyQuest(tplId: string): { ok: boolean; reward?: number; reason?: string } {
+    const q = this.getDailyQuests().find((d) => d.id === tplId);
+    if (!q || !q.completed) return { ok: false, reason: 'ภารกิจรายวันยังไม่สำเร็จ' };
+    const key = `${this.day}_${tplId}`;
+    if (this.claimedDailyQuests.has(key)) return { ok: false, reason: 'รับรางวัลไปแล้ว' };
+    this.claimedDailyQuests.add(key);
+    this.money += q.reward;
+    this.totalEarned += q.reward;
+    this.todayIncome += q.reward;
+    this.launchFireworks(3);
+    this.events.onToast?.(`📅 รับรางวัลภารกิจรายวัน "${q.title}" +฿${q.reward}!`, 'good');
+    return { ok: true, reward: q.reward };
+  }
+
+  getAchievements(): AchievementProgress[] {
+    let rides = 0;
+    let decors = 0;
+    let paths = 0;
+    for (const b of this.grid.buildings.values()) {
+      const cat = CATALOG[b.type].category;
+      if (cat === 'ride') rides++;
+      else if (cat === 'decor') decors++;
+      else if (isPathFloorType(b.type)) paths++;
+    }
+    const { stars } = this.calculateStarRating();
+    const checks: Record<string, boolean> = {
+      ach_first_ride: rides >= 3,
+      ach_coaster_fan: rides >= 10,
+      ach_mega_builder: rides >= 25,
+      ach_decor_artist: decors >= 20,
+      ach_path_master: paths >= 40,
+      ach_money_10k: this.totalEarned >= 10000,
+      ach_money_50k: this.totalEarned >= 50000,
+      ach_tech_1: this.unlockedTechs.size >= 1,
+      ach_tech_5: this.unlockedTechs.size >= 5,
+      ach_tech_all: this.unlockedTechs.size >= TECH_TREE.length,
+      ach_staff_3: this.staff.length >= 3,
+      ach_star_3: this.highestStarsReached >= 3 || stars >= 3,
+      ach_star_5: this.highestStarsReached >= 5 || stars >= 5,
+      ach_world_themes: this.getActiveWorldThemes().length >= 6,
+      ach_prestige_1: this.goldenTickets >= 1,
+      ach_vip_3: this.vipReviewsPassed >= 3,
+    };
+    return ACHIEVEMENTS.map((def) => ({
+      ...def,
+      unlocked: Boolean(checks[def.id]),
+      claimed: this.claimedAchievements.has(def.id),
+    }));
+  }
+
+  claimAchievement(id: string): { ok: boolean; reward?: number; reason?: string } {
+    const ach = this.getAchievements().find((a) => a.id === id);
+    if (!ach || !ach.unlocked) return { ok: false, reason: 'ยังไม่ปลดล็อกเหรียญตรานี้' };
+    if (ach.claimed) return { ok: false, reason: 'รับรางวัลไปแล้ว' };
+    this.claimedAchievements.add(id);
+    this.money += ach.reward;
+    this.totalEarned += ach.reward;
+    this.todayIncome += ach.reward;
+    this.launchFireworks(4);
+    this.events.onToast?.(`🏅 ปลดล็อกเหรียญตรา "${ach.name}" +฿${ach.reward.toLocaleString()}!`, 'good');
+    return { ok: true, reward: ach.reward };
+  }
+
+  openNewCityPrestige(targetCity: CityId): { ok: boolean; ticketsEarned?: number; reason?: string } {
+    const city = CITY_MAP[targetCity];
+    if (!city) return { ok: false, reason: 'ไม่พบเมืองนี้' };
+    const { stars } = this.calculateStarRating();
+    if (!this.isAdmin && stars < 3) {
+      return { ok: false, reason: 'ต้องพาเรตติ้งสวนสนุกถึงอย่างน้อย ★3 ดาว ก่อนเปิดสาขาเมืองใหม่ (Prestige)' };
+    }
+    const ticketsEarned = Math.max(1, stars - 1);
+    this.goldenTickets += ticketsEarned;
+    this.currentCity = targetCity;
+    this.visitedCities.add(targetCity);
+    this.initStarterPark();
+    this.money = STARTING_MONEY + this.goldenTickets * 500;
+    this.events.onToast?.(
+      `🌍 เปิดสาขาใหม่ "${city.flag} ${city.name}"! รับ +${ticketsEarned} Golden Tickets (คูณรายได้ถาวร x${this.getPrestigeMultiplier()})`,
+      'good'
+    );
+    this.launchFireworks(6);
+    this.events.onWorldChange?.();
+    return { ok: true, ticketsEarned };
   }
 }

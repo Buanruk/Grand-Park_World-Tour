@@ -8,6 +8,9 @@ import {
   StaffType,
   WorldTheme,
 } from '../types.js';
+import { isPathFloorType, MEGA_CATALOG, MEGA_LIST } from './megaCatalog.js';
+
+export { isPathFloorType, PATH_FLOOR_TYPES } from './megaCatalog.js';
 
 export const THEME_META: Record<WorldTheme, { label: string; flag: string; color: string }> = {
   classic: { label: 'คลาสสิก', flag: '🎡', color: '#f4b942' },
@@ -55,6 +58,8 @@ export const LAND_PLOTS: Record<LandPlotId, LandPlotDef> = {
 export const LAND_PLOT_LIST: LandPlotDef[] = [LAND_PLOTS.west, LAND_PLOTS.east, LAND_PLOTS.south];
 
 export const CATALOG: Record<BuildingType, BuildingDef> = {
+  // ---- 8 NEW FLOOR STYLES + 40 NEW RIDES + 20 NEW DECOR ----
+  ...(MEGA_CATALOG as Record<BuildingType, BuildingDef>),
   entrance: {
     type: 'entrance',
     name: 'ประตูทางเข้า World Tour',
@@ -1889,10 +1894,11 @@ export const CATALOG: Record<BuildingType, BuildingDef> = {
 };
 
 export const BUILDABLE_LIST: BuildingDef[] = [
-  // Paths
+  // Paths & Multiple Floors
   CATALOG.path,
   CATALOG.queue,
-  // World & Water Rides (35)
+  ...MEGA_LIST.filter((d) => d.category === 'path'),
+  // World & Water Rides (36 + 40 = 76 Rides!)
   CATALOG.carousel,
   CATALOG.bumper_cars,
   CATALOG.swing_carousel,
@@ -1963,6 +1969,7 @@ export const BUILDABLE_LIST: BuildingDef[] = [
   CATALOG.waterfall_rock,
   CATALOG.fire_brazier,
   CATALOG.neon_sign,
+  ...MEGA_LIST.filter((d) => d.category === 'ride' || d.category === 'decor'),
 ];
 
 export const STAFF_CATALOG: Record<StaffType, StaffDef> = {

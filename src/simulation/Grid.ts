@@ -1,4 +1,4 @@
-import { CATALOG, getRotatedSize, LAND_PLOT_LIST, LAND_PLOTS } from '../data/catalog.js';
+import { CATALOG, getRotatedSize, isPathFloorType, LAND_PLOT_LIST, LAND_PLOTS } from '../data/catalog.js';
 import { BuildingInstance, BuildingType, GridPoint, LandPlotId, Rotation } from '../types.js';
 
 export const GRID_WIDTH = 32;
@@ -85,7 +85,7 @@ export class ParkGrid {
   isRegularPath(x: number, y: number): boolean {
     if (!this.inBounds(x, y)) return false;
     const b = this.getBuildingAt(x, y);
-    return b !== null && b.type === 'path';
+    return b !== null && isPathFloorType(b.type);
   }
 
   isQueueTile(x: number, y: number): boolean {
@@ -98,7 +98,7 @@ export class ParkGrid {
     if (!this.inBounds(x, y)) return false;
     const b = this.getBuildingAt(x, y);
     if (!b) return false;
-    if (b.type === 'path') return true;
+    if (isPathFloorType(b.type)) return true;
     if (b.type === 'queue') return allowQueue;
     return false;
   }
@@ -123,7 +123,7 @@ export class ParkGrid {
         if (type !== 'entrance' && !this.isTileUnlocked(cx, cy)) {
           return false;
         }
-        if (type !== 'path' && type !== 'entrance') {
+        if (!isPathFloorType(type) && type !== 'entrance') {
           if (cx === ENTRANCE_GATE_TILE.x && cy === ENTRANCE_GATE_TILE.y) {
             return false;
           }
@@ -350,7 +350,7 @@ export class ParkGrid {
       if (!this.inBounds(nx, ny)) return false;
       const b = this.getBuildingAt(nx, ny);
       if (!b) return false;
-      return b.type === 'queue' || b.type === 'path' || CATALOG[b.type].category === 'ride';
+      return b.type === 'queue' || isPathFloorType(b.type) || CATALOG[b.type].category === 'ride';
     };
     if (isConn(x, y - 1)) mask |= 1;
     if (isConn(x + 1, y)) mask |= 2;

@@ -18,6 +18,7 @@ const engine = new GameEngine(canvas, {
   onWorldChange: () => ui?.onWorldChange(),
   onAuthChange: (user) => ui?.updateAuthUI(user),
   onVisitChange: (visit) => ui?.updateVisitUI(visit),
+  onWalkChange: (active, nearby) => ui?.updateWalkUI(active, nearby),
   onToast: (message, kind) => ui?.showToast(message, kind),
 });
 

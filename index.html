@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@500;700&family=Silkscreen:wght@400;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./src/ui/styles.css?v=9" />
+    <link rel="stylesheet" href="./src/ui/styles.css?v=10" />
   </head>
   <body>
     <div id="app">
@@ -77,6 +77,13 @@
             </button>
             <button id="btn-leaderboard" class="pixel-btn sm-btn panel-toggle-btn" title="กระดานอันดับโลก & เยี่ยมชมสวนเพื่อน">
               🌐 <span class="btn-label">อันดับโลก</span>
+            </button>
+            <button id="btn-walk" class="pixel-btn sm-btn panel-toggle-btn" title="เดินชมสวนสนุกแบบ Planet Coaster (คีย์ F)">
+              🚶 <span class="btn-label">เดินชมสวน</span>
+            </button>
+            <button id="btn-progress" class="pixel-btn sm-btn panel-toggle-btn" title="วิจัย (Tech Tree) • ภารกิจรายวัน • เหรียญตรา • เปิดเมืองใหม่">
+              🔬 <span class="btn-label">ก้าวหน้า</span>
+              <span id="progress-badge" class="mini-badge hidden">0</span>
             </button>
             <button id="btn-quests" class="pixel-btn sm-btn panel-toggle-btn" title="ภารกิจและเรตติ้ง 1-5 ดาว">
               🏆 <span class="btn-label">ภารกิจ</span>
@@ -171,6 +178,40 @@
         <div class="patrol-banner-actions">
           <button id="btn-visit-like" class="pixel-btn sm-btn">🤍 ถูกใจ (0)</button>
           <button id="btn-visit-exit" class="pixel-btn sm-btn good-btn">🏠 กลับสวนของฉัน</button>
+        </div>
+      </div>
+
+      <!-- Progression Hub Drawer (Tech Tree, Daily Quests, Achievements, World Tour Cities / Prestige) -->
+      <aside id="progress-panel" class="pixel-panel side-drawer hidden">
+        <div class="info-header">
+          <strong>🔬 ศูนย์ความก้าวหน้า & เมืองใหม่</strong>
+          <button id="progress-close" class="pixel-btn xs-btn">✕</button>
+        </div>
+        <div class="sub-tabs">
+          <button class="pixel-tab sub-tab prog-tab active" data-prog-tab="tech">🔬 วิจัย</button>
+          <button class="pixel-tab sub-tab prog-tab" data-prog-tab="daily">📅 รายวัน</button>
+          <button class="pixel-tab sub-tab prog-tab" data-prog-tab="ach">🏅 เหรียญ</button>
+          <button class="pixel-tab sub-tab prog-tab" data-prog-tab="city">🌍 เมือง</button>
+        </div>
+        <div id="progress-body" class="finance-body"></div>
+      </aside>
+
+      <!-- Planet Coaster Walk-in-Park Mode Overlay HUD -->
+      <div id="walk-hud" class="hidden">
+        <div class="walk-top-banner pixel-panel">
+          <span id="walk-nearby-label">🚶 เดินเล่นในสวนสนุก — ใช้ WASD / ลูกศร หรือจอยซ้ายล่าง</span>
+          <div class="walk-actions">
+            <button id="btn-walk-ride" class="pixel-btn sm-btn good-btn hidden">🎢 ชมใกล้ๆ</button>
+            <button id="btn-walk-exit" class="pixel-btn sm-btn danger-btn">🚪 ออก</button>
+          </div>
+        </div>
+        <div id="walk-dpad" aria-label="ปุ่มเดินในโหมดเดินชมสวน">
+          <button class="pixel-btn dpad-btn dpad-up" data-dx="0" data-dy="-1">▲</button>
+          <div class="dpad-mid">
+            <button class="pixel-btn dpad-btn" data-dx="-1" data-dy="0">◀</button>
+            <button class="pixel-btn dpad-btn" data-dx="1" data-dy="0">▶</button>
+          </div>
+          <button class="pixel-btn dpad-btn dpad-down" data-dx="0" data-dy="1">▼</button>
         </div>
       </div>
 
@@ -269,7 +310,7 @@
         <div class="tray-tabs">
           <div class="category-tabs">
             <button class="pixel-tab cat-tab active" data-cat="all">ทั้งหมด</button>
-            <button class="pixel-tab cat-tab" data-cat="path">ทางเดิน/คิว</button>
+            <button class="pixel-tab cat-tab" data-cat="path">พื้น/คิว</button>
             <button class="pixel-tab cat-tab" data-cat="ride">เครื่องเล่น</button>
             <button class="pixel-tab cat-tab" data-cat="shop">ร้านค้า</button>
             <button class="pixel-tab cat-tab" data-cat="decor">ตกแต่ง</button>
@@ -305,6 +346,6 @@
       </footer>
     </div>
 
-    <script type="module" src="./dist/v9/main.js"></script>
+    <script type="module" src="./dist/v10/main.js"></script>
   </body>
 </html>

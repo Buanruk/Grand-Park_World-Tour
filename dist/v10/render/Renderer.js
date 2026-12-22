@@ -1,4 +1,5 @@
-import { CATALOG, getRotatedSize, LAND_PLOT_LIST, STAFF_CATALOG } from '../data/catalog.js';
+import { CATALOG, getRotatedSize, isPathFloorType, LAND_PLOT_LIST, STAFF_CATALOG } from '../data/catalog.js';
+import { CITY_MAP } from '../data/progression.js';
 import { TILE_SIZE } from './Sprites.js';
 export class ParkRenderer {
     constructor(canvas, atlas) {
@@ -9,14 +10,15 @@ export class ParkRenderer {
         this.nightCtx = this.nightCanvas.getContext('2d');
         this.atlas = atlas;
     }
-    render(sim, camera, dpr, hoverTile, tool, selectedBuildingId, activePatrolStaffId) {
+    render(sim, camera, dpr, hoverTile, tool, selectedBuildingId, activePatrolStaffId, walkAvatar) {
         const ctx = this.ctx;
         const cw = this.canvas.width;
         const ch = this.canvas.height;
         const scale = camera.zoom * dpr;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.imageSmoothingEnabled = false;
-        ctx.fillStyle = '#4e8a48';
+        const cityCfg = CITY_MAP[sim.currentCity];
+        ctx.fillStyle = cityCfg.borderOuter;
         ctx.fillRect(0, 0, cw, ch);
         ctx.save();
         const offsetX = Math.round(cw / 2 - camera.x * scale);
@@ -26,18 +28,19 @@ export class ParkRenderer {
         ctx.imageSmoothingEnabled = false;
         const mapW = sim.grid.width * TILE_SIZE;
         const mapH = sim.grid.height * TILE_SIZE;
-        // Outer park border
-        ctx.fillStyle = '#3d6936';
+        // Outer park border (warm Stardew wood fence trim)
+        ctx.fillStyle = cityCfg.borderOuter;
         ctx.fillRect(-10, -10, mapW + 20, mapH + 20);
         ctx.fillStyle = '#9c6e44';
         ctx.fillRect(-5, -5, mapW + 10, mapH + 10);
-        // 1. Ground grass tiles (classic RCT checkered mown lawn)
+        // 1. Ground grass tiles (Stardew Valley warm checkered meadow per World Tour City!)
+        const gTiles = this.atlas.cityGrassTiles.get(sim.currentCity) ?? this.atlas.grassTiles;
         for (let y = 0; y < sim.grid.height; y++) {
             for (let x = 0; x < sim.grid.width; x++) {
                 const isLight = ((x + y) & 1) === 0;
                 const hasFlower = ((x * 7 + y * 13) % 7) === 0;
                 const variant = isLight ? (hasFlower ? 2 : 0) : (hasFlower ? 3 : 1);
-                ctx.drawImage(this.atlas.grassTiles[variant], x * TILE_SIZE, y * TILE_SIZE);
+                ctx.drawImage(gTiles[variant], x * TILE_SIZE, y * TILE_SIZE);
             }
         }
         // 1.5 Locked Land Expansion Plots (shaded with wooden fence + purchase label)
@@ -85,11 +88,16 @@ export class ParkRenderer {
             }
             ctx.stroke();
         }
-        // 2. Paths & Queue Lines
+        // 2. Paths (all 9 floor styles!) & Queue Lines
         for (const b of sim.grid.buildings.values()) {
             if (b.type === 'path') {
                 const mask = sim.grid.getPathMask(b.x, b.y);
                 ctx.drawImage(this.atlas.pathTiles[mask], b.x * TILE_SIZE, b.y * TILE_SIZE);
+            }
+            else if (isPathFloorType(b.type)) {
+                const mask = sim.grid.getPathMask(b.x, b.y);
+                const set = this.atlas.floorTiles.get(b.type) ?? this.atlas.pathTiles;
+                ctx.drawImage(set[mask], b.x * TILE_SIZE, b.y * TILE_SIZE);
             }
             else if (b.type === 'queue') {
                 const mask = sim.grid.getQueueMask(b.x, b.y);
@@ -125,9 +133,12 @@ export class ParkRenderer {
         }
         const items = [];
         for (const b of sim.grid.buildings.values()) {
-            if (b.type === 'path' || b.type === 'queue')
+            if (isPathFloorType(b.type) || b.type === 'queue')
                 continue;
             items.push({ kind: 'building', sortY: (b.y + b.height) * TILE_SIZE, b });
+        }
+        if (walkAvatar?.active && !walkAvatar.ridingBuildingId) {
+            items.push({ kind: 'avatar', sortY: walkAvatar.y * TILE_SIZE, a: walkAvatar });
         }
         for (const g of sim.guests) {
             if (g.state === 'using_building')
@@ -151,8 +162,11 @@ export class ParkRenderer {
             else if (item.kind === 'staff') {
                 this.drawStaff(item.s, sim.simTime, patrolId === item.s.id);
             }
-            else {
+            else if (item.kind === 'parade') {
                 this.drawParadeUnit(item.p, sim.simTime);
+            }
+            else {
+                this.drawWalkAvatar(item.a, sim.simTime);
             }
         }
         // 4. Hover Preview
@@ -280,8 +294,8 @@ export class ParkRenderer {
         // Buildings
         for (const b of sim.grid.buildings.values()) {
             const cat = CATALOG[b.type].category;
-            if (b.type === 'path')
-                mctx.fillStyle = '#ebd8b3';
+            if (isPathFloorType(b.type))
+                mctx.fillStyle = b.type === 'path_aqua' ? '#52c8e8' : b.type === 'path_neon' ? '#ff5983' : b.type === 'path_gold' ? '#f5c542' : '#ebd8b3';
             else if (b.type === 'queue')
                 mctx.fillStyle = '#4aa8e0';
             else if (b.type === 'entrance')
@@ -888,6 +902,8 @@ export class ParkRenderer {
             let sprite;
             if (tool.buildingType === 'path')
                 sprite = this.atlas.pathTiles[15];
+            else if (isPathFloorType(tool.buildingType))
+                sprite = this.atlas.floorTiles.get(tool.buildingType)?.[15] ?? this.atlas.pathTiles[15];
             else if (tool.buildingType === 'queue')
                 sprite = this.atlas.queueTiles[10];
             else
@@ -952,11 +968,54 @@ export class ParkRenderer {
             return;
         }
         const b = sim.grid.getBuildingAt(tile.x, tile.y);
-        if (b && b.type !== 'path' && b.type !== 'queue') {
+        if (b && !isPathFloorType(b.type) && b.type !== 'queue') {
             ctx.strokeStyle = 'rgba(255, 240, 160, 0.75)';
             ctx.lineWidth = 2;
             ctx.strokeRect(b.x * TILE_SIZE + 1, b.y * TILE_SIZE + 1, b.width * TILE_SIZE - 2, b.height * TILE_SIZE - 2);
         }
+    }
+    drawWalkAvatar(a, simTime) {
+        const ctx = this.ctx;
+        const x = Math.round(a.x * TILE_SIZE);
+        const y = Math.round(a.y * TILE_SIZE);
+        const bob = Math.round(Math.abs(Math.sin(a.walkPhase * 2)) * 2);
+        // Golden ground halo ring under player avatar
+        ctx.save();
+        ctx.strokeStyle = '#ffe169';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 1, 9, 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        // Shadow
+        ctx.fillStyle = 'rgba(20, 18, 34, 0.35)';
+        ctx.fillRect(x - 5, y - 1, 10, 3);
+        const by = y - bob;
+        // Legs
+        ctx.fillStyle = '#191624';
+        ctx.fillRect(x - 4, by - 7, 3, 6);
+        ctx.fillRect(x + 1, by - 7, 3, 6);
+        // Adventurer jacket (royal blue + gold scarf)
+        ctx.fillStyle = '#191624';
+        ctx.fillRect(x - 5, by - 16, 10, 10);
+        ctx.fillStyle = '#2e75d4';
+        ctx.fillRect(x - 4, by - 15, 8, 8);
+        ctx.fillStyle = '#ffe169';
+        ctx.fillRect(x - 4, by - 15, 8, 2);
+        // Head + Explorer Cap
+        ctx.fillStyle = '#191624';
+        ctx.fillRect(x - 4, by - 23, 8, 8);
+        ctx.fillStyle = '#ffd9b8';
+        ctx.fillRect(x - 3, by - 21, 6, 5);
+        ctx.fillStyle = '#e03b48';
+        ctx.fillRect(x - 5, by - 25, 10, 4);
+        ctx.fillStyle = '#ffe169';
+        ctx.fillRect(x + (a.facing === 1 ? 1 : -5), by - 23, 4, 2);
+        // Floating "YOU" marker chevron
+        const cy = by - 31 + Math.round(Math.sin(simTime * 5) * 2);
+        ctx.fillStyle = '#ffe169';
+        ctx.fillRect(x - 4, cy, 8, 3);
+        ctx.fillRect(x - 2, cy + 3, 4, 2);
     }
     drawRotationIndicator(tx, ty, w, h, rot) {
         const ctx = this.ctx;

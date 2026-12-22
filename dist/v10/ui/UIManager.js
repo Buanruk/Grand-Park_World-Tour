@@ -1,4 +1,5 @@
 import { BUILDABLE_LIST, CATALOG, LAND_PLOT_LIST, STAFF_CATALOG, STAFF_LIST, THEME_META, } from '../data/catalog.js';
+import { TECH_TREE, WORLD_CITIES } from '../data/progression.js';
 import { fetchLeaderboard } from '../engine/Storage.js';
 const STAFF_EMOJI = {
     janitor: '🧹',
@@ -12,6 +13,7 @@ export class UIManager {
         this.activeTheme = 'all';
         this.activeDrawer = 'none';
         this.activeFinanceTab = 'money';
+        this.activeProgressTab = 'tech';
         this.trayCollapsed = false;
         this.currentMoney = 3000;
         this.lastStats = null;
@@ -61,6 +63,17 @@ export class UIManager {
         this.elMinimapCanvas = document.getElementById('minimap-canvas');
         this.btnMinimapToggle = document.getElementById('btn-minimap-toggle');
         this.btnLeaderboard = document.getElementById('btn-leaderboard');
+        this.btnWalk = document.getElementById('btn-walk');
+        this.btnProgress = document.getElementById('btn-progress');
+        this.elProgressBadge = document.getElementById('progress-badge');
+        this.elProgressPanel = document.getElementById('progress-panel');
+        this.elProgressClose = document.getElementById('progress-close');
+        this.elProgressBody = document.getElementById('progress-body');
+        this.elWalkHud = document.getElementById('walk-hud');
+        this.elWalkNearbyLabel = document.getElementById('walk-nearby-label');
+        this.btnWalkRide = document.getElementById('btn-walk-ride');
+        this.btnWalkExit = document.getElementById('btn-walk-exit');
+        this.elWalkDpad = document.getElementById('walk-dpad');
         this.btnBgm = document.getElementById('btn-bgm');
         this.btnPhoto = document.getElementById('btn-photo');
         this.btnAdmin = document.getElementById('btn-admin');
@@ -114,6 +127,8 @@ export class UIManager {
         this.btnSpeed2.addEventListener('click', () => this.engine.setSpeed(2));
         this.btnStarsPill.addEventListener('click', () => this.openDrawer('quest'));
         this.btnLeaderboard.addEventListener('click', () => this.openDrawer('leaderboard'));
+        this.btnWalk.addEventListener('click', () => this.engine.toggleWalkMode());
+        this.btnProgress.addEventListener('click', () => this.openDrawer('progress'));
         this.btnQuests.addEventListener('click', () => this.openDrawer('quest'));
         this.btnFinance.addEventListener('click', () => this.openDrawer('finance'));
         this.btnStaff.addEventListener('click', () => this.openDrawer('staff'));
@@ -123,6 +138,35 @@ export class UIManager {
         this.elFinanceClose.addEventListener('click', () => this.openDrawer('none'));
         this.elAdminClose.addEventListener('click', () => this.openDrawer('none'));
         this.elLeaderboardClose.addEventListener('click', () => this.openDrawer('none'));
+        this.elProgressClose.addEventListener('click', () => this.openDrawer('none'));
+        document.querySelectorAll('.prog-tab').forEach((tab) => {
+            tab.addEventListener('click', () => {
+                this.engine.audio.playClick();
+                this.activeProgressTab = tab.dataset.progTab;
+                document.querySelectorAll('.prog-tab').forEach((t) => t.classList.toggle('active', t === tab));
+                this.renderProgressPanel();
+            });
+        });
+        this.btnWalkRide.addEventListener('click', () => this.engine.rideNearbyAvatar());
+        this.btnWalkExit.addEventListener('click', () => this.engine.toggleWalkMode());
+        this.elWalkDpad.querySelectorAll('.dpad-btn').forEach((btn) => {
+            const dx = Number(btn.dataset.dx ?? '0');
+            const dy = Number(btn.dataset.dy ?? '0');
+            const start = (e) => {
+                e.preventDefault();
+                this.engine.setWalkInput(dx, dy);
+            };
+            const stop = (e) => {
+                e.preventDefault();
+                this.engine.setWalkInput(0, 0);
+            };
+            btn.addEventListener('mousedown', start);
+            btn.addEventListener('touchstart', start, { passive: false });
+            btn.addEventListener('mouseup', stop);
+            btn.addEventListener('mouseleave', stop);
+            btn.addEventListener('touchend', stop);
+            btn.addEventListener('touchcancel', stop);
+        });
         this.btnBgm.addEventListener('click', () => {
             const on = this.engine.audio.toggleBgm();
             this.btnBgm.classList.toggle('active', on);
@@ -328,11 +372,13 @@ export class UIManager {
         this.elFinancePanel.classList.toggle('hidden', this.activeDrawer !== 'finance');
         this.elAdminPanel.classList.toggle('hidden', this.activeDrawer !== 'admin');
         this.elLeaderboardPanel.classList.toggle('hidden', this.activeDrawer !== 'leaderboard');
+        this.elProgressPanel.classList.toggle('hidden', this.activeDrawer !== 'progress');
         this.btnStaff.classList.toggle('active', this.activeDrawer === 'staff');
         this.btnQuests.classList.toggle('active', this.activeDrawer === 'quest');
         this.btnFinance.classList.toggle('active', this.activeDrawer === 'finance');
         this.btnAdmin.classList.toggle('active', this.activeDrawer === 'admin');
         this.btnLeaderboard.classList.toggle('active', this.activeDrawer === 'leaderboard');
+        this.btnProgress.classList.toggle('active', this.activeDrawer === 'progress');
         if (this.activeDrawer !== 'none' && window.innerWidth < 900) {
             this.engine.selectedBuildingId = null;
             this.engine.selectedGuestId = null;
@@ -348,6 +394,138 @@ export class UIManager {
             this.renderAdminPanel();
         if (this.activeDrawer === 'leaderboard')
             this.renderLeaderboardPanel();
+        if (this.activeDrawer === 'progress')
+            this.renderProgressPanel();
+    }
+    updateWalkUI(active, nearby) {
+        this.btnWalk.classList.toggle('active', active);
+        this.elWalkHud.classList.toggle('hidden', !active);
+        this.elBottomTray.classList.toggle('hidden', active || Boolean(this.engine.visitState));
+        if (active) {
+            this.openDrawer('none');
+            if (nearby) {
+                const def = CATALOG[nearby.type];
+                this.elWalkNearbyLabel.textContent = `📍 อยู่ใกล้: ${def.name} (${def.category === 'ride' ? 'เครื่องเล่น' : 'ร้านค้า'})`;
+                this.btnWalkRide.classList.remove('hidden');
+                this.btnWalkRide.textContent = def.category === 'ride' ? '🎢 ขึ้นเล่นใกล้ๆ' : '🛍️ ชมร้านใกล้ๆ';
+            }
+            else {
+                this.elWalkNearbyLabel.textContent = '🚶 เดินเล่นในสวนสนุก — ใช้ WASD / ลูกศร หรือจอยซ้ายล่าง';
+                this.btnWalkRide.classList.add('hidden');
+            }
+        }
+    }
+    renderProgressPanel() {
+        const sim = this.engine.sim;
+        if (this.activeProgressTab === 'tech') {
+            const rows = TECH_TREE.map((t) => {
+                const unlocked = sim.unlockedTechs.has(t.id);
+                const reqOk = !t.requires || sim.unlockedTechs.has(t.requires);
+                const canAfford = sim.isAdmin || sim.money >= t.cost;
+                const reqText = t.requires && !reqOk ? `ต้องวิจัย "${TECH_TREE.find((x) => x.id === t.requires)?.name}" ก่อน` : '';
+                return `
+        <div class="prog-card ${unlocked ? 'done' : ''}">
+          <div class="prog-card-head">
+            <strong>${t.icon} ${t.name}</strong>
+            ${unlocked
+                    ? `<span class="badge badge-ok">✅ วิจัยแล้ว</span>`
+                    : `<button class="pixel-btn xs-btn ${reqOk && canAfford ? 'good-btn' : ''}" data-tech="${t.id}" ${!reqOk ? 'disabled' : ''}>฿${t.cost.toLocaleString()}</button>`}
+          </div>
+          <div class="prog-card-desc">${t.description}</div>
+          ${reqText ? `<div class="prog-card-desc" style="color:#c93842">🔒 ${reqText}</div>` : ''}
+        </div>`;
+            }).join('');
+            this.elProgressBody.innerHTML = `<div class="section-label">วิจัยเทคโนโลยี (${sim.unlockedTechs.size}/${TECH_TREE.length})</div>${rows}`;
+            this.elProgressBody.querySelectorAll('[data-tech]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    this.engine.unlockTech(btn.dataset.tech);
+                    this.renderProgressPanel();
+                });
+            });
+            return;
+        }
+        if (this.activeProgressTab === 'daily') {
+            const dq = sim.getDailyQuests();
+            const rows = dq.map((q) => {
+                const pct = Math.min(100, Math.round((q.current / q.target) * 100));
+                return `
+        <div class="prog-card ${q.claimed ? 'done' : ''}">
+          <div class="prog-card-head">
+            <strong>📅 ${q.title}</strong>
+            ${q.claimed
+                    ? `<span class="badge badge-ok">รับแล้ว</span>`
+                    : q.completed
+                        ? `<button class="pixel-btn xs-btn good-btn" data-dq="${q.id}">รับ ฿${q.reward}</button>`
+                        : `<span class="badge badge-gold">฿${q.reward}</span>`}
+          </div>
+          <div class="prog-card-desc">${q.description} (${q.current}/${q.target})</div>
+          <div class="condition-track"><div class="condition-fill" style="width:${pct}%;background:#52b788"></div></div>
+        </div>`;
+            }).join('');
+            this.elProgressBody.innerHTML = `<div class="section-label">ภารกิจรายวัน (วันที่ ${sim.day} • รีเซ็ตทุกเช้า)</div>${rows}`;
+            this.elProgressBody.querySelectorAll('[data-dq]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    this.engine.claimDailyQuest(btn.dataset.dq);
+                    this.renderProgressPanel();
+                });
+            });
+            return;
+        }
+        if (this.activeProgressTab === 'ach') {
+            const achs = sim.getAchievements();
+            const unlockedCount = achs.filter((a) => a.unlocked).length;
+            const rows = achs.map((a) => `
+        <div class="prog-card ${a.unlocked ? 'done' : ''}">
+          <div class="prog-card-head">
+            <strong>${a.icon} ${a.name}</strong>
+            ${a.claimed
+                ? `<span class="badge badge-ok">✅ รับแล้ว</span>`
+                : a.unlocked
+                    ? `<button class="pixel-btn xs-btn good-btn" data-ach="${a.id}">รับ ฿${a.reward.toLocaleString()}</button>`
+                    : `<span class="badge">รางวัล ฿${a.reward.toLocaleString()}</span>`}
+          </div>
+          <div class="prog-card-desc">${a.description}</div>
+        </div>
+      `).join('');
+            this.elProgressBody.innerHTML = `<div class="section-label">เหรียญตราความสำเร็จ (${unlockedCount}/${achs.length})</div>${rows}`;
+            this.elProgressBody.querySelectorAll('[data-ach]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    this.engine.claimAchievement(btn.dataset.ach);
+                    this.renderProgressPanel();
+                });
+            });
+            return;
+        }
+        // World Tour Cities & Prestige tab
+        const mult = sim.getPrestigeMultiplier();
+        const curCity = WORLD_CITIES.find((c) => c.id === sim.currentCity);
+        const rows = WORLD_CITIES.map((c) => {
+            const isCur = c.id === sim.currentCity;
+            return `
+      <div class="prog-card ${isCur ? 'done' : ''}">
+        <div class="prog-card-head">
+          <strong><span class="city-swatch" style="background:${c.grassLight}"></span>${c.flag} ${c.name}</strong>
+          ${isCur
+                ? `<span class="badge badge-ok">📍 เมืองปัจจุบัน</span>`
+                : `<button class="pixel-btn xs-btn good-btn" data-city="${c.id}">✈️ ย้ายเปิดสาขา</button>`}
+        </div>
+        <div class="prog-card-desc">${c.description}</div>
+      </div>`;
+        }).join('');
+        this.elProgressBody.innerHTML = `
+      <div class="admin-banner">🎫 Golden Tickets: <strong>${sim.goldenTickets}</strong> • ตัวคูณรายได้ถาวร: <strong>x${mult}</strong></div>
+      <div class="prog-card-desc" style="margin-bottom:6px">เมืองปัจจุบัน: <strong>${curCity.flag} ${curCity.name}</strong> — เมื่อสวนถึง ★3 ดาว สามารถเปิดสาขาเมืองใหม่เพื่อรับ Golden Tickets เพิ่มได้ถาวร!</div>
+      ${rows}`;
+        this.elProgressBody.querySelectorAll('[data-city]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const cid = btn.dataset.city;
+                const target = WORLD_CITIES.find((c) => c.id === cid);
+                if (window.confirm(`ต้องการเปิดสาขาใหม่ที่ "${target.flag} ${target.name}" และรับ Golden Tickets หรือไม่? (สวนปัจจุบันจะรีเซ็ตเพื่อเริ่มเมืองใหม่ แต่เทคโนโลยี เหรียญตรา และตัวคูณถาวรจะยังอยู่ครบ!)`)) {
+                    this.engine.openNewCityPrestige(cid);
+                    this.renderProgressPanel();
+                }
+            });
+        });
     }
     async renderLeaderboardPanel() {
         this.elLeaderboardBody.innerHTML = `<div class="empty-note">⏳ กำลังโหลดอันดับโลกจาก Supabase...</div>`;
@@ -885,9 +1063,16 @@ export class UIManager {
         this.elQuestBadge.textContent = String(stats.unclaimedQuestsCount);
         this.elQuestBadge.classList.toggle('hidden', stats.unclaimedQuestsCount === 0);
         this.btnQuests.classList.toggle('has-alert', stats.unclaimedQuestsCount > 0);
+        const achReady = this.engine.sim.getAchievements().filter((a) => a.unlocked && !a.claimed).length;
+        const progReady = stats.dailyQuestsReadyCount + achReady;
+        this.elProgressBadge.textContent = String(progReady);
+        this.elProgressBadge.classList.toggle('hidden', progReady === 0);
+        this.btnProgress.classList.toggle('has-alert', progReady > 0);
         this.refreshAffordability();
         if (this.activeDrawer === 'quest')
             this.renderQuestsPanel();
+        if (this.activeDrawer === 'progress' && this.activeProgressTab === 'daily')
+            this.renderProgressPanel();
     }
     updateSpeedUI(speed) {
         this.btnSpeed0.classList.toggle('active', speed === 0);

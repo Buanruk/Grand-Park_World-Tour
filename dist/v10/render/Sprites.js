@@ -1,26 +1,34 @@
 import { brickWall, createCanvas, ditherRect, drawGroundShadow, flipCanvasX, INK, pixelGlow, px, shadedBox, shadedSphere, stripedAwning, } from './PixelArt.js';
 import { buildExtraWorldSprites } from './ExtraSprites.js';
+import { buildAllFloorTiles, buildMegaSprites } from './MegaSprites.js';
 import { buildAllRideSprites } from './RideSprites.js';
 import { buildWorldRidesPack } from './WorldRidesPack.js';
+import { isPathFloorType } from '../data/catalog.js';
+import { CITY_MAP } from '../data/progression.js';
 export const TILE_SIZE = 32;
 export class SpriteAtlas {
     constructor() {
         this.grassTiles = [];
+        this.cityGrassTiles = new Map();
         this.pathTiles = [];
+        this.floorTiles = new Map();
         this.queueTiles = [];
         this.litterSprites = [];
         this.buildings = new Map();
         this.moods = new Map();
         this.previewCache = new Map();
         this.buildGrass();
+        this.buildCityGrass();
         this.buildPaths();
+        buildAllFloorTiles(this.floorTiles);
         this.buildQueues();
         this.buildLitter();
         this.buildEntrance();
-        // 35 High-Craft World & Water Rides + Extra Decor
+        // 76 High-Craft World & Water Rides + 44 Decor
         buildAllRideSprites(this.buildings);
         buildExtraWorldSprites(this.buildings);
         buildWorldRidesPack(this.buildings);
+        buildMegaSprites(this.buildings);
         // 7 Shaded World Shops
         this.buildShavedIce();
         this.buildPopcorn();
@@ -67,6 +75,8 @@ export class SpriteAtlas {
         let src;
         if (type === 'path')
             src = this.pathTiles[15];
+        else if (isPathFloorType(type))
+            src = this.floorTiles.get(type)?.[15] ?? this.pathTiles[15];
         else if (type === 'queue')
             src = this.queueTiles[10];
         else
@@ -114,6 +124,44 @@ export class SpriteAtlas {
                 px(ctx, 22, 10, 1, 1, '#ffe169');
             }
             this.grassTiles.push(c);
+        }
+    }
+    buildCityGrass() {
+        // Warm Stardew Valley-inspired meadow grass palettes tailored per World Tour City!
+        for (const [cityId, city] of Object.entries(CITY_MAP)) {
+            const tiles = [];
+            for (let v = 0; v < 4; v++) {
+                const [c, ctx] = createCanvas(TILE_SIZE, TILE_SIZE);
+                const isLight = v % 2 === 0;
+                const base = isLight ? city.grassLight : city.grassDark;
+                const hi = isLight ? city.grassHiLight : city.grassHiDark;
+                const sh = isLight ? city.grassShLight : city.grassShDark;
+                px(ctx, 0, 0, TILE_SIZE, TILE_SIZE, base);
+                // Soft Stardew-style organic dithered patches (warmer & less harsh grid edge!)
+                ditherRect(ctx, 2, 3, 12, 7, hi);
+                ditherRect(ctx, 16, 17, 13, 9, sh);
+                px(ctx, 0, 0, TILE_SIZE, 1, hi);
+                px(ctx, 0, TILE_SIZE - 1, TILE_SIZE, 1, sh);
+                const tufts = [[5, 7], [19, 6], [25, 16], [8, 22], [19, 25]];
+                for (let i = 0; i < tufts.length; i++) {
+                    const tx = ((tufts[i][0] + v * 5) % 24) + 3;
+                    const ty = ((tufts[i][1] + v * 7) % 24) + 3;
+                    px(ctx, tx, ty + 1, 3, 1, sh);
+                    px(ctx, tx, ty, 1, 1, hi);
+                    px(ctx, tx + 2, ty - 1, 1, 2, '#b3ed87');
+                }
+                if (v === 2) {
+                    // Tiny clover / daisy
+                    px(ctx, 11, 13, 3, 3, cityId === 'tokyo' ? '#ffd6e8' : '#fff9db');
+                    px(ctx, 12, 14, 1, 1, '#f4b942');
+                }
+                else if (v === 3) {
+                    px(ctx, 21, 9, 3, 3, cityId === 'dubai' ? '#ffe899' : '#ffd6e8');
+                    px(ctx, 22, 10, 1, 1, '#ffe169');
+                }
+                tiles.push(c);
+            }
+            this.cityGrassTiles.set(cityId, tiles);
         }
     }
     buildPaths() {
